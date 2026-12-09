@@ -165,7 +165,7 @@ function checkDeck(deck: Deck, samples: number) {
           const trio = [...group.filter((_, j) => j !== drop), q.pieces[q.correct].face];
           expect(isMeld(ix, trio), `${face} odd ${trio}`).toBe(false);
         }
-      } else {
+      } else if (q.format === 'meld') {
         expect(q.pieces).toHaveLength(6);
         expect(q.correct).toHaveLength(3);
         const right = q.correct.map((i) => q.pieces[i].face);
@@ -189,7 +189,7 @@ describe('問題と誤答の選択肢', () => {
     const rng = seeded(11);
     for (let i = 0; i < 30; i++) {
       const q = makeQuestion(ix, 'lovingly', 'reverse', rng)!;
-      expect(q.format === 'reverse' && q.choices.filter((c, j) => j !== q.correct)).not.toContain('affectionately');
+      expect(q.format === 'reverse' && q.choices.filter((_, j) => j !== q.correct)).not.toContain('affectionately');
     }
   });
   it('絞り込みの組があれば、その組の牌として出す', () => {

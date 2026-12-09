@@ -83,6 +83,11 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
     };
   }, [deck, pool, tick]);
   const rewarded = useRef(false);
+  const top = useRef<HTMLElement>(null);
+  // 教科書の途中から開いても、画面の先頭から見せる（対局中の教科書は親の層がスクロールする）
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: 'start' });
+  }, [phase]);
 
   const update = (p: DrillPrefs) => {
     setPrefsState(p);
@@ -143,7 +148,12 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
 
   const answer = (picked: number | number[]) => {
     if (!q || !ses || ans) return;
-    const ok = Array.isArray(picked) ? isMeld(ix, picked.map((i) => (q.format === 'meld' ? q.pieces[i].face : ''))) : picked === q.correct;
+    const ok = Array.isArray(picked)
+      ? isMeld(
+          ix,
+          picked.map((i) => (q.format === 'meld' ? q.pieces[i].face : '')),
+        )
+      : picked === q.correct;
     const now = Date.now();
     const cards = cardsOf(deck.id);
     saveCard(deck.id, q.face, review(cards[q.face], ok, now));
@@ -235,7 +245,7 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
   };
 
   return (
-    <main className={`home drill ${phase}`}>
+    <main ref={top} className={`home drill ${phase}`}>
       <Backdrop />
       <button className="quit" onClick={phase === 'play' ? stop : onExit}>
         {phase === 'play' ? '× やめる' : '← 戻る'}
@@ -247,7 +257,7 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
   );
 }
 
-function Meter({ value, label }: { value: number; label?: string }) {
+export function Meter({ value, label }: { value: number; label?: string }) {
   return (
     <span className="meter" title={label}>
       <i style={{ width: `${Math.round(value * 100)}%` }} />
@@ -258,11 +268,11 @@ function Meter({ value, label }: { value: number; label?: string }) {
 /** 段階の目盛り（5 つの小さな四角） */
 export function Pips({ stage }: { stage: number }) {
   return (
-    <span className="pips" aria-label={`段階 ${stage} / ${MAX_STAGE}`}>
+    <small className="pips" aria-label={`段階 ${stage} / ${MAX_STAGE}`} title={`段階 ${stage} / ${MAX_STAGE}`}>
       {Array.from({ length: MAX_STAGE }, (_, i) => (
         <i key={i} className={i < stage ? 'on' : ''} />
       ))}
-    </span>
+    </small>
   );
 }
 
@@ -284,12 +294,12 @@ function Setup(props: {
       <h1 className="logo">特訓</h1>
       <section className="dsetup">
         {labels?.length ? (
-          <p className="only">
+          <p className="only sa">
             <b>{labels[0]}</b>
             {labels.length > 1 && <span className="dim"> と近い組 {labels.slice(1).join('・')}</span>}
           </p>
         ) : (
-          <>
+          <div className="sa">
             <h2>デッキ</h2>
             <div className="choice">
               {DECKS.map(([k, label]) => (
@@ -298,7 +308,7 @@ function Setup(props: {
                 </button>
               ))}
             </div>
-          </>
+          </div>
         )}
         <div className="dstats">
           <div className="due">
@@ -319,32 +329,34 @@ function Setup(props: {
             <Meter value={info.mastery} />
           </div>
         </div>
-        <h2>出題の形</h2>
-        <div className="choice">
-          <button className={prefs.format === 'mix' ? 'on' : ''} onClick={() => update({ ...prefs, format: 'mix' })}>
-            混合
+        <div className="sc">
+          <h2>出題の形</h2>
+          <div className="choice">
+            <button className={prefs.format === 'mix' ? 'on' : ''} onClick={() => update({ ...prefs, format: 'mix' })}>
+              混合
+            </button>
+            {FORMATS.map((f) => (
+              <button key={f} className={prefs.format === f ? 'on' : ''} onClick={() => update({ ...prefs, format: f })}>
+                {FORMAT_LABELS[f]}
+              </button>
+            ))}
+          </div>
+          <h2>問題数</h2>
+          <div className="choice">
+            {COUNTS.map(([n, label]) => (
+              <button key={n} className={prefs.count === n ? 'on' : ''} onClick={() => update({ ...prefs, count: n })}>
+                {label}
+                {n === 0 && ` (${info.due})`}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="sd">
+          <button className="start" disabled={none} onClick={() => props.start()}>
+            {none ? '今日の復習は終わり' : '特訓を始める'}
           </button>
-          {FORMATS.map((f) => (
-            <button key={f} className={prefs.format === f ? 'on' : ''} onClick={() => update({ ...prefs, format: f })}>
-              {FORMAT_LABELS[f]}
-            </button>
-          ))}
+          <p className="dim">出る順: 期限が来た牌 → 対局で間違えた牌 → まだ見ていない牌。正解で間隔が伸び（10 分・1 日・3 日・1 週・3 週）、間違えると最初に戻る。キーは 1〜4 / A〜D、次へは Enter。</p>
         </div>
-        <h2>問題数</h2>
-        <div className="choice">
-          {COUNTS.map(([n, label]) => (
-            <button key={n} className={prefs.count === n ? 'on' : ''} onClick={() => update({ ...prefs, count: n })}>
-              {label}
-              {n === 0 && ` (${info.due})`}
-            </button>
-          ))}
-        </div>
-        <button className="start" disabled={none} onClick={() => props.start()}>
-          {none ? '今日の復習は終わり' : '特訓を始める'}
-        </button>
-        <p className="dim">
-          出る順: 期限が来た牌 → 対局で間違えた牌 → まだ見ていない牌。正解で間隔が伸び（10 分・1 日・3 日・1 週・3 週）、間違えると最初に戻る。キーは 1〜4 / A〜D、次へは Enter。
-        </p>
       </section>
     </>
   );
@@ -354,6 +366,12 @@ function Setup(props: {
 function lenClass(text: string): string {
   const n = [...text].length;
   return n > 22 ? 'xlong' : n > 14 ? 'long' : n > 9 ? 'mid' : '';
+}
+
+/** 牌を並べる問題は 1 枚が細いので、短めで字を小さくする */
+function pieceClass(text: string): string {
+  const n = [...text].length;
+  return n > 16 ? 'xlong' : n > 11 ? 'long' : n > 7 ? 'mid' : '';
 }
 
 function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: number[]; ses: Session; toggle: (i: number) => void; answer: (p: number | number[]) => void; next: () => void }) {
@@ -394,7 +412,7 @@ function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: numb
                     <i>{i + 1}</i>
                     <span>
                       {c}
-                      {ans && q.notes[i] && <small>{q.format === 'family' ? `例: ${q.notes[i]}` : q.notes[i]}</small>}
+                      {ans && q.notes[i] && !(i === q.correct && q.format !== 'family') && <small>{q.format === 'family' ? `例: ${q.notes[i]}` : q.notes[i]}</small>}
                     </span>
                   </button>
                 );
@@ -411,7 +429,7 @@ function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: numb
               return (
                 <button key={i} className={`dpiece ${st}`} disabled={!!ans} onClick={() => (q.format === 'odd' ? props.answer(i) : props.toggle(i))}>
                   <i>{i + 1}</i>
-                  <b className={lenClass(p.face)}>{p.face}</b>
+                  <b className={pieceClass(p.face)}>{p.face}</b>
                   {ans && (
                     <small>
                       <em>{ix.fams.get(p.fam)!.label}</em>
@@ -424,7 +442,7 @@ function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: numb
           </div>
         )}
         {q.format === 'meld' && !ans && (
-          <button className="go mk" disabled={sel.length !== 3} onClick={() => props.answer(sel)}>
+          <button className="dgo mk" disabled={sel.length !== 3} onClick={() => props.answer(sel)}>
             {sel.length === 3 ? '面子にする（Enter）' : `あと ${3 - sel.length} 枚`}
           </button>
         )}
@@ -462,7 +480,7 @@ function Feedback({ ix, q, ok, famLabel, next }: { ix: DeckIndex; q: Question; o
           ))}
         </ul>
       </div>
-      <button className="go" autoFocus onClick={next}>
+      <button className="dgo" autoFocus onClick={next}>
         次へ
       </button>
     </div>
@@ -518,6 +536,19 @@ function Result(props: { ix: DeckIndex; ses: Session; deckId: string; start: (fa
           ))}
           {!plan.length && <span className="dim">なし</span>}
         </div>
+        <div className="acts">
+          {missed.length > 0 && (
+            <button className="start alt" onClick={() => props.start(missed.map((l) => l.face))}>
+              間違えた牌だけもう一度
+            </button>
+          )}
+          <button className="start" onClick={props.again}>
+            続けて特訓
+          </button>
+          <button className="start back" onClick={props.onExit}>
+            終わる
+          </button>
+        </div>
         {missed.length > 0 && (
           <>
             <h2>間違えた牌（{missed.length}）</h2>
@@ -535,19 +566,6 @@ function Result(props: { ix: DeckIndex; ses: Session; deckId: string; start: (fa
             </table>
           </>
         )}
-        <div className="acts">
-          {missed.length > 0 && (
-            <button className="start alt" onClick={() => props.start(missed.map((l) => l.face))}>
-              間違えた牌だけもう一度
-            </button>
-          )}
-          <button className="start" onClick={props.again}>
-            続けて特訓
-          </button>
-          <button className="start back" onClick={props.onExit}>
-            終わる
-          </button>
-        </div>
         <p className="dim">次の期限: {INTERVAL_LABELS.slice(1).join(' → ')}。期限が来た牌から先に出る。</p>
       </section>
     </>

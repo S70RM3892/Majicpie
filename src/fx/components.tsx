@@ -178,6 +178,8 @@ export function YakuReveal(props: { result: RoundResult; onDone?: () => void }):
 
   const base = list.reduce((s, y) => s + y.pts, 0);
   const mults = list.filter((y) => multOf(y)).map(multOf);
+  // 式は合計と合うときだけ出す（端数の丸めなどで合わない式は見せない）
+  const showCalc = mults.length > 0 && Math.abs(base * mults.reduce((a, m) => a * m, 1) - result.total) < 100;
   let di = 0;
   return (
     <div className={`fxReveal top${top}`} onPointerDown={skip} role="presentation">
@@ -201,7 +203,7 @@ export function YakuReveal(props: { result: RoundResult; onDone?: () => void }):
       </div>
       {phase !== 'yaku' && (
         <div ref={totalRef} className={`fxTotal${phase === 'done' ? ' land' : ''}`}>
-          {mults.length > 0 && (
+          {showCalc && (
             <span className="calc">
               {base.toLocaleString('en-US')}
               {mults.map((m, i) => <i key={i} className="x">×{m}</i>)}
@@ -222,8 +224,8 @@ export function YakuReveal(props: { result: RoundResult; onDone?: () => void }):
                   </span>
                 );
             })}
+            <span className="unit">点</span>
           </span>
-          <span className="unit">点</span>
         </div>
       )}
     </div>

@@ -33,6 +33,8 @@ export interface DeckIndex {
   byFace: Map<string, Piece[]>;
   /** 組 → 近い組（related を両向きにしたもの） */
   near: Map<string, Set<string>>;
+  /** 組の並び順（教科書の並び。化学は近い単元が隣り合う） */
+  order: Map<string, number>;
 }
 
 export function indexDeck(deck: Deck): DeckIndex {
@@ -51,7 +53,7 @@ export function indexDeck(deck: Deck): DeckIndex {
         near.get(r)!.add(f.id);
       }
   }
-  return { deck, fams, byFace, near };
+  return { deck, fams, byFace, near, order: new Map(deck.families.map((f, i) => [f.id, i])) };
 }
 
 export function shuffle<T>(rng: Rng, list: T[]): T[] {
@@ -94,6 +96,17 @@ function preferKind<T>(rng: Rng, items: T[], same: (t: T) => boolean, n: number)
   const a = shuffle(rng, items.filter(same));
   const b = shuffle(rng, items.filter((t) => !same(t)));
   return [...a, ...b].slice(0, n);
+}
+
+/**
+ * 誤答に使う組を「紛らわしい順」に並べる: 同じ kind の牌を含む組を先に、並び順が近い組ほど前に。
+ * 近い 8 組の中はまぜて、毎回同じ選択肢にならないようにする。
+ */
+function closeFams(ix: DeckIndex, fam: string, pool: FamilyDef[], kind: string, rng: Rng): FamilyDef[] {
+  const at = ix.order.get(fam) ?? 0;
+  const score = (f: FamilyDef) => (f.members.some((m) => m.kind === kind) ? 0 : 1e6) + Math.abs((ix.order.get(f.id) ?? 0) - at);
+  const sorted = pool.slice().sort((a, b) => score(a) - score(b));
+  return [...shuffle(rng, sorted.slice(0, 8)), ...sorted.slice(8)];
 }
 
 /** 正解を rng で決めた位置に差し込む */
@@ -168,8 +181,9 @@ function makeReverse(ix: DeckIndex, p: Piece, rng: Rng): Question | null {
   if (wrong.length < 3) return null;
   const { choices, correct } = place(rng, p, wrong);
   // 化学は問いが牌ごとに違うので、何の答えなのかを添える
-  const sub = p.def.q ? `「${p.def.q.replace(/？$/, '')}」の答え` : undefined;
-  const ask = p.def.q ? 'この答えになるのはどれ？' : 'この意味の語は？';
+  const named = !p.def.q || p.def.q === ix.deck.prompt;
+  const sub = named ? undefined : `問い: ${p.def.q}`;
+  const ask = !p.def.q ? 'この意味の語は？' : named ? 'この名称の物質（イオン）は？' : 'この答えになるのはどれ？';
   return {
     format: 'reverse',
     face: p.face,
@@ -189,10 +203,7 @@ function makeFamily(ix: DeckIndex, p: Piece, rng: Rng): Question | null {
   const own = ix.fams.get(p.fam)!;
   const pool = ix.deck.families.filter((f) => !blocked.has(f.id) && f.label !== own.label);
   // 同じ kind の牌を含む組を優先すると、kind だけで当てられない
-  const wrong = uniqBy(
-    preferKind(rng, pool, (f) => f.members.some((m) => m.kind === p.def.kind), 6),
-    (f) => f.label,
-  ).slice(0, 3);
+  const wrong = uniqBy(closeFams(ix, p.fam, pool, p.def.kind, rng), (f) => f.label).slice(0, 3);
   if (wrong.length < 3) return null;
   const { choices, correct } = place(rng, own, wrong);
   const ask = p.def.q ? 'この物質はどの組？' : 'この語はどの組？';
@@ -215,14 +226,15 @@ function makeFamily(ix: DeckIndex, p: Piece, rng: Rng): Question | null {
 }
 
 /** 互いに同じ組に入らない牌を、紛らわしい組を避けて n 枚 */
-function strangers(ix: DeckIndex, around: string[], kind: string, n: number, rng: Rng): Piece[] | null {
+function strangers(ix: DeckIndex, fam: string, around: string[], kind: string, n: number, rng: Rng): Piece[] | null {
   const out: Piece[] = [];
   const blocked = blockedFams(ix, around);
-  const cands = preferKind(
-    rng,
+  const cands = closeFams(
+    ix,
+    fam,
     ix.deck.families.filter((f) => !blocked.has(f.id)),
-    (f) => f.members.some((m) => m.kind === kind),
-    ix.deck.families.length,
+    kind,
+    rng,
   );
   for (const f of cands) {
     if (out.length >= n) break;
@@ -245,6 +257,7 @@ function makeOdd(ix: DeckIndex, p: Piece, rng: Rng): Question | null {
   const group = [p, ...others];
   const odd = strangers(
     ix,
+    p.fam,
     group.map((g) => g.face),
     p.def.kind,
     1,
@@ -261,6 +274,7 @@ function makeMeld(ix: DeckIndex, p: Piece, rng: Rng): Question | null {
   const group = [p, ...others];
   const rest = strangers(
     ix,
+    p.fam,
     group.map((g) => g.face),
     p.def.kind,
     3,

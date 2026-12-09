@@ -1,0 +1,122 @@
+/*
+  演出: 単色の面・太い字・揺れ。ぼかし・光彩・半透明の板は使わない。
+  粒は canvas（.fxLayer）、帯・連続正解・役の発表は DOM。
+*/
+.fxLayer { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 70; }
+
+/* 画面の揺れ（#root に一瞬だけ付く） */
+#root.fx-shake { animation: fxShake var(--fxD, 300ms) linear both; }
+#root.fx-shake-rel { position: relative; animation: fxShakeRel var(--fxD, 300ms) linear both; }
+@keyframes fxShake {
+  0% { translate: 0 0; }
+  8% { translate: calc(var(--fxA) * -1) calc(var(--fxA) * 0.5); }
+  18% { translate: var(--fxA) calc(var(--fxA) * -0.6); }
+  30% { translate: calc(var(--fxA) * -0.7) calc(var(--fxA) * -0.3); }
+  44% { translate: calc(var(--fxA) * 0.5) calc(var(--fxA) * 0.4); }
+  60% { translate: calc(var(--fxA) * -0.3) calc(var(--fxA) * -0.2); }
+  78% { translate: calc(var(--fxA) * 0.15) 0; }
+  100% { translate: 0 0; }
+}
+@keyframes fxShakeRel {
+  0% { left: 0; top: 0; }
+  10% { left: calc(var(--fxA) * -1); top: calc(var(--fxA) * 0.5); }
+  25% { left: var(--fxA); top: calc(var(--fxA) * -0.5); }
+  45% { left: calc(var(--fxA) * -0.5); top: 0; }
+  70% { left: calc(var(--fxA) * 0.25); top: 0; }
+  100% { left: 0; top: 0; }
+}
+
+/* ── 帯 ─────────────────────────── */
+.fxBanner { position: fixed; inset: 0; z-index: 65; pointer-events: none; display: flex; align-items: center; overflow: hidden; --b1: var(--coral); --b2: var(--yellow); }
+.fxBanner .bn { position: relative; width: 100%; height: clamp(96px, 34vh, 220px); rotate: -6deg; animation: fxBnOut 0.26s 1.14s cubic-bezier(0.6, 0, 1, 0.4) forwards; }
+.fxBanner i { position: absolute; display: block; }
+.fxBanner .p2 { left: -10%; right: -10%; top: -13%; bottom: -13%; background: var(--b2); clip-path: polygon(2% 0, 100% 0, 98% 100%, 0 100%); animation: fxFromR 0.3s cubic-bezier(0.7, 0, 0.2, 1) both; }
+.fxBanner .p1 { left: -10%; right: -10%; top: 0; bottom: 0; background: var(--b1); box-shadow: 0 10px 0 #00000030; animation: fxFromL 0.28s 0.05s cubic-bezier(0.7, 0, 0.2, 1) both; }
+/* 帯の下を流れる斜線 */
+.fxBanner .p3 { left: -20%; right: -20%; bottom: 7%; height: 11%; background: repeating-linear-gradient(-60deg, var(--b2) 0 14px, transparent 14px 40px); animation: fxFromL 0.28s 0.1s cubic-bezier(0.7, 0, 0.2, 1) both, fxRun 0.5s 0.38s linear infinite; }
+.fxBanner .tx { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.6em; }
+.fxBanner .tx b { display: block; font-size: clamp(44px, 21vh, 150px); line-height: 1; white-space: nowrap; color: #fff; letter-spacing: 0.04em;
+  -webkit-text-stroke: 0.1em var(--ink); paint-order: stroke fill; text-shadow: 0.07em 0.08em 0 var(--ink); }
+.fxBanner .tx b span { display: inline-block; animation: fxChar 0.36s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.fxBanner .tx em { font-style: normal; font-weight: 800; font-size: clamp(14px, 5vh, 26px); padding: 2px 18px; border-radius: 999px; color: var(--ink); background: var(--paper); box-shadow: 0 4px 0 #00000030; animation: fxSub 0.32s 0.38s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+@keyframes fxFromL { from { transform: translateX(-120%); } }
+@keyframes fxFromR { from { transform: translateX(120%); } }
+@keyframes fxRun { to { background-position: -92px 0; } }
+@keyframes fxChar { from { transform: scale(3.2) translateY(-20%) rotate(16deg); opacity: 0; } }
+@keyframes fxSub { from { transform: translateX(45vw); } }
+@keyframes fxBnOut { to { transform: scaleY(0); } }
+.fxBanner.calm .bn { rotate: 0deg; animation: fxFadeOut 0.3s 1.1s both; }
+.fxBanner.calm .bn *, .fxBanner.calm .tx b span { animation: none; }
+@keyframes fxFadeOut { to { opacity: 0; } }
+
+/* ── 連続正解 ──────────────────────── */
+.fxCombo { --cc: var(--teal); --cs: var(--teal2); --st: var(--yellow); position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 0.3em; font-size: 16px; font-weight: 800; line-height: 1; pointer-events: none; transition: font-size 0.2s; }
+.fxCombo .num { position: relative; display: inline-grid; place-items: center; min-width: 1.8em; height: 1.8em; padding: 0 0.25em; border-radius: 0.45em; font-size: 1.6em; color: #fff; background: var(--cc); box-shadow: 0 0.15em 0 var(--cs); animation: fxPop 0.38s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+.fxCombo .lb { padding: 0.3em 0.7em; border-radius: 999px; font-size: 0.85em; color: #fff; background: var(--ink); white-space: nowrap; }
+.fxCombo.t2 { --cc: var(--orange); --cs: var(--orange2); font-size: 19px; }
+.fxCombo.t3 { --cc: var(--coral); --cs: #a63a2e; font-size: 22px; }
+.fxCombo.t4 { --cc: var(--purple); --cs: #56408f; --st: var(--yellow); font-size: 26px; }
+.fxCombo.t3 .num::before, .fxCombo.t4 .num::before, .fxCombo.t4 .num::after { content: ''; position: absolute; inset: -0.5em; z-index: -1; background: var(--st);
+  clip-path: polygon(50% 0%, 58.3% 19.1%, 75% 6.7%, 72.6% 27.4%, 93.3% 25%, 80.9% 41.7%, 100% 50%, 80.9% 58.3%, 93.3% 75%, 72.6% 72.6%, 75% 93.3%, 58.3% 80.9%, 50% 100%, 41.7% 80.9%, 25% 93.3%, 27.4% 72.6%, 6.7% 75%, 19.1% 58.3%, 0% 50%, 19.1% 41.7%, 6.7% 25%, 27.4% 27.4%, 25% 6.7%, 41.7% 19.1%);
+  animation: fxSpin 5s linear infinite; }
+.fxCombo.t4 .num::after { inset: -0.75em; z-index: -2; background: var(--coral); animation-direction: reverse; animation-duration: 7s; }
+@keyframes fxPop { 0% { transform: scale(0.4) rotate(-12deg); } 55% { transform: scale(1.35) rotate(4deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes fxSpin { to { rotate: 360deg; } }
+
+/* ── 役の発表 ─────────────────────── */
+.fxReveal { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.fxYaku { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 7px 10px; margin: 8px 0 4px; }
+.fxYaku .yk { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 5px 12px; border-radius: 10px; font-weight: 800; color: var(--ink); background: var(--paper2); box-shadow: 0 3px 0 var(--edge); animation: fxYkIn 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.fxYaku .nm { display: flex; flex-direction: column; min-width: 0; }
+.fxYaku .nm b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxYaku .nm small { font-weight: 500; font-size: 12px; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxYaku .pt { display: flex; align-items: center; gap: 6px; flex: none; font-variant-numeric: tabular-nums; }
+.fxYaku .yk.t1 { color: #fff; background: var(--teal); box-shadow: 0 4px 0 var(--teal2); }
+.fxYaku .yk.t2 { grid-column: 1 / -1; padding: 7px 16px; font-size: 1.25em; color: #fff; background: var(--purple); box-shadow: 0 5px 0 #56408f; animation: fxYkSlam 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.fxYaku .yk.t3 { grid-column: 1 / -1; padding: 10px 18px; font-size: 1.6em; color: #fff; box-shadow: 0 6px 0 #a63a2e, 0 10px 0 var(--ink);
+  background: linear-gradient(105deg, var(--coral) 0 70%, var(--yellow) 70% 74%, var(--coral) 74% 80%, var(--yellow) 80% 84%, var(--coral) 84%); animation: fxYkSlam 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.fxYaku .yk.t3 .nm b { -webkit-text-stroke: 0.12em var(--ink); paint-order: stroke fill; }
+.fxYaku .yk.mult { grid-column: 1 / -1; color: #fff; background: var(--ink); box-shadow: 0 4px 0 #121829; }
+.fxReveal .x { display: inline-block; font-style: normal; font-weight: 800; padding: 0 0.35em; border-radius: 0.3em; font-size: 1.5em; line-height: 1.15; color: var(--ink); background: var(--yellow); box-shadow: 0 0.12em 0 var(--orange2); rotate: -7deg; animation: fxStamp 0.4s 0.08s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
+@keyframes fxYkIn { from { transform: translateX(-40px) scale(1.4); opacity: 0; } }
+@keyframes fxYkSlam { from { transform: scale(2.6) rotate(-6deg); opacity: 0; } }
+@keyframes fxStamp { from { transform: scale(3.5) rotate(20deg); opacity: 0; } }
+
+.fxTotal { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; margin-top: 12px; font-weight: 800; animation: fxYkSlam 0.35s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.fxTotal .calc { display: flex; align-items: center; gap: 8px; font-size: 20px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.fxTotal .calc .x { font-size: 1.1em; }
+.fxTotal .sum { --sc: var(--ink); --ss: var(--orange); display: inline-flex; padding: 0.04em 0.3em 0.1em; border-radius: 0.2em; font-size: clamp(40px, 13vh, 72px); line-height: 1; color: var(--sc); font-variant-numeric: tabular-nums; }
+.fxReveal.top2 .fxTotal .sum { --ss: var(--purple); }
+.fxReveal.top3 .fxTotal .sum { --ss: var(--coral); }
+.fxTotal .unit { align-self: flex-end; margin: 0 0 0.2em 0.12em; font-size: 0.36em; line-height: 1; }
+.fxTotal .reel, .fxTotal .sep { display: inline-block; height: 1.1em; line-height: 1.1em; overflow: hidden; text-shadow: 0 0.07em 0 var(--ss); }
+.fxTotal .reel .strip { display: flex; flex-direction: column; animation: fxReel 0.3s linear infinite; }
+.fxTotal .reel .strip span { height: 1.1em; }
+.fxTotal .reel.stop { animation: fxDrop 0.26s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+.fxTotal.land .sum { color: #fff; background: var(--ss); box-shadow: 0 0.09em 0 var(--ink); animation: fxLand 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+.fxTotal.land .sum .reel, .fxTotal.land .sum .sep { text-shadow: 0 0.06em 0 var(--ink); }
+@keyframes fxReel { to { transform: translateY(-11em); } }
+@keyframes fxDrop { from { transform: translateY(-0.5em); } }
+@keyframes fxLand { from { transform: scale(1.5) rotate(-4deg); } }
+
+@media (max-height: 500px) {
+  .fxYaku { gap: 5px 8px; margin: 4px 0 2px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .fxYaku .yk { padding: 3px 10px; font-size: 14px; }
+  .fxYaku .yk.t2 { font-size: 17px; padding: 4px 12px; }
+  .fxYaku .yk.t3 { font-size: 21px; padding: 6px 14px; }
+  .fxYaku .nm small { font-size: 11px; }
+  .fxTotal { margin-top: 6px; }
+  .fxTotal .sum { font-size: clamp(32px, 13vh, 54px); }
+  .fxTotal .calc { font-size: 16px; }
+  .fxCombo { font-size: 13px; }
+  .fxCombo.t2 { font-size: 15px; }
+  .fxCombo.t3 { font-size: 17px; }
+  .fxCombo.t4 { font-size: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fxBanner .bn { rotate: 0deg; animation: fxFadeOut 0.3s 1.1s both; }
+  .fxBanner .bn *, .fxBanner .tx b span, .fxCombo .num, .fxCombo .num::before, .fxCombo .num::after,
+  .fxYaku .yk, .fxReveal .x, .fxTotal, .fxTotal.land .sum, .fxTotal .reel.stop { animation: none; }
+  .fxTotal .reel .strip { animation-duration: 1.2s; }
+}

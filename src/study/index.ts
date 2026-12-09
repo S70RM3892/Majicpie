@@ -6,7 +6,8 @@ import { cardsOf } from './store';
 import './study.css';
 
 /** 特訓の画面。families（組の id）を渡すと、その組の牌だけで特訓する */
-export { Drill, Pips } from './Drill';
+export { Drill, Meter, Pips } from './Drill';
+export { masteryOf } from './srs';
 export { cardsOf } from './store';
 
 /** id からデッキを引く。英単語は B2 以上の版も同じ id なので、全部入りの方を使う */

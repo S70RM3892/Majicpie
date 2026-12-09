@@ -25,7 +25,7 @@
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', system-ui, sans-serif;
   font-weight: 500;
   color: var(--ink);
-  background: #4f62b8;
+  background: var(--sky1, #4f62b8);
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100dvh; }
@@ -203,10 +203,10 @@ label.file input { display: none; }
 /* ── 牌 ───────────────────────────
    縦長の象牙色の面。下に象牙の厚みと橙の背が見える。文字は彫り込み（下に明るい縁）。 */
 .tile { position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 78px; aspect-ratio: 3 / 4; padding: 6px 3px 4px; border: 0; border-radius: 9px; color: var(--tileInk, var(--ink));
-  background: var(--ivory); box-shadow: inset 0 3px 0 #fffdf6, inset 0 -3px 0 #ece3cc, 0 5px 0 var(--ivory2), 0 11px 0 var(--tileBack), 0 13px 0 var(--tileBack2), 0 17px 0 #00000030;
+  background: var(--tileArt, none), var(--ivory); box-shadow: inset 0 3px 0 var(--ivoryHi, #fffdf6), inset 0 -3px 0 var(--ivoryLo, #ece3cc), 0 5px 0 var(--ivory2), 0 11px 0 var(--tileBack), 0 13px 0 var(--tileBack2), 0 17px 0 #00000030;
   font-weight: 800; font-size: 16px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; text-shadow: 0 1px 0 #fff; transition: transform 0.1s; }
 .tile:disabled { color: var(--tileInk, var(--ink)); }
-.tile:active:not(:disabled) { transform: none; box-shadow: inset 0 3px 0 #fffdf6, inset 0 -3px 0 #ece3cc, 0 5px 0 var(--ivory2), 0 11px 0 var(--tileBack), 0 13px 0 var(--tileBack2), 0 17px 0 #00000030; }
+.tile:active:not(:disabled) { transform: none; box-shadow: inset 0 3px 0 var(--ivoryHi, #fffdf6), inset 0 -3px 0 var(--ivoryLo, #ece3cc), 0 5px 0 var(--ivory2), 0 11px 0 var(--tileBack), 0 13px 0 var(--tileBack2), 0 17px 0 #00000030; }
 .tile:not(.small) { container-type: inline-size; }
 /* 字の大きさは牌の幅で決める。英単語は途中で折らない */
 .tile .face { font-size: min(17px, 20cqw); }
@@ -215,13 +215,13 @@ label.file input { display: none; }
 .tile.xlong .face { font-size: min(11.5px, 13cqw); }
 .tile .emblem { flex: none; height: 13px; width: auto; }
 .tile .face { flex: 1; display: flex; align-items: center; justify-content: center; max-width: 100%; }
-.tile .group { flex: none; max-width: 100%; font-size: 9.5px; font-weight: 800; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; border-top: 2px solid var(--paper2); padding-top: 2px; width: 86%; }
+.tile .group { flex: none; max-width: 100%; font-size: 9.5px; font-weight: 800; color: var(--tileInk2, var(--ink2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: none; border-top: 2px solid var(--paper2); padding-top: 2px; width: 86%; }
 .hand .tile:hover:not(.selected) { transform: translateY(-5px); }
 .tile.selected { transform: translateY(-18px); outline: 4px solid var(--ink); }
 /* 河・副露の牌: 寝かせた牌。全部同じ大きさ。 */
 .tile.small { flex-direction: row; gap: 4px; width: 100%; aspect-ratio: auto; height: 30px; padding: 0 5px; border-radius: 6px; font-size: 11.5px; line-height: 1; white-space: nowrap; overflow: hidden;
-  box-shadow: inset 0 2px 0 #fffdf6, 0 3px 0 var(--ivory2), 0 6px 0 var(--tileBack), 0 8px 0 #00000030; }
-.tile.small:active:not(:disabled) { box-shadow: inset 0 2px 0 #fffdf6, 0 3px 0 var(--ivory2), 0 6px 0 var(--tileBack), 0 8px 0 #00000030; }
+  box-shadow: inset 0 2px 0 var(--ivoryHi, #fffdf6), 0 3px 0 var(--ivory2), 0 6px 0 var(--tileBack), 0 8px 0 #00000030; }
+.tile.small:active:not(:disabled) { box-shadow: inset 0 2px 0 var(--ivoryHi, #fffdf6), 0 3px 0 var(--ivory2), 0 6px 0 var(--tileBack), 0 8px 0 #00000030; }
 .tile.small .emblem { height: 9px; }
 .tile.small .face { font-size: inherit; flex: 0 1 auto; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* 畳んだ牌 */
@@ -278,7 +278,7 @@ label.file input { display: none; }
 .quiz .prompt { display: flex; justify-content: center; margin: 16px 0 30px; }
 /* 問題の牌 */
 .bigtile { display: grid; place-items: center; min-width: 150px; min-height: 96px; max-width: 100%; text-align: center; padding: 14px 26px; border-radius: 14px; font-size: 30px; font-weight: 800; overflow-wrap: anywhere; line-height: 1.15; text-shadow: 0 2px 0 #fff;
-  background: var(--ivory); box-shadow: inset 0 4px 0 #fffdf6, inset 0 -4px 0 #ece3cc, 0 7px 0 var(--ivory2), 0 15px 0 var(--tileBack), 0 18px 0 var(--tileBack2), 0 23px 0 #00000026; }
+  background: var(--ivory); box-shadow: inset 0 4px 0 var(--ivoryHi, #fffdf6), inset 0 -4px 0 var(--ivoryLo, #ece3cc), 0 7px 0 var(--ivory2), 0 15px 0 var(--tileBack), 0 18px 0 var(--tileBack2), 0 23px 0 #00000026; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; padding-bottom: 5px; }
 .choices button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 11px 14px; border-radius: 14px; line-height: 1.35; font-weight: 500; background: #fff; box-shadow: 0 5px 0 var(--edge); }
 .choices button:hover { background: #fffbe9; }
@@ -361,11 +361,11 @@ label.file input { display: none; }
   .console .round { font-size: 13px; }
   .console .sub { font-size: 9.5px; }
   .console .notice { font-size: 11px; min-height: 15px; }
-  .tile { font-size: 12.5px; padding: 4px 2px 2px; gap: 1px; border-radius: 7px; box-shadow: inset 0 2px 0 #fffdf6, 0 3px 0 var(--ivory2), 0 7px 0 var(--tileBack), 0 8px 0 var(--tileBack2), 0 11px 0 #00000030; }
-  .tile:active:not(:disabled) { box-shadow: inset 0 2px 0 #fffdf6, 0 3px 0 var(--ivory2), 0 7px 0 var(--tileBack), 0 8px 0 var(--tileBack2), 0 11px 0 #00000030; }
+  .tile { font-size: 12.5px; padding: 4px 2px 2px; gap: 1px; border-radius: 7px; box-shadow: inset 0 2px 0 var(--ivoryHi, #fffdf6), 0 3px 0 var(--ivory2), 0 7px 0 var(--tileBack), 0 8px 0 var(--tileBack2), 0 11px 0 #00000030; }
+  .tile:active:not(:disabled) { box-shadow: inset 0 2px 0 var(--ivoryHi, #fffdf6), 0 3px 0 var(--ivory2), 0 7px 0 var(--tileBack), 0 8px 0 var(--tileBack2), 0 11px 0 #00000030; }
   .tile .emblem { height: 9px; }
   .tile .group { font-size: 7.5px; border-top-width: 1px; padding-top: 1px; }
-  .tile.small { height: 22px; font-size: 9.5px; padding: 0 4px; gap: 3px; box-shadow: inset 0 2px 0 #fffdf6, 0 2px 0 var(--ivory2), 0 4px 0 var(--tileBack), 0 6px 0 #00000030; }
+  .tile.small { height: 22px; font-size: 9.5px; padding: 0 4px; gap: 3px; box-shadow: inset 0 2px 0 var(--ivoryHi, #fffdf6), 0 2px 0 var(--ivory2), 0 4px 0 var(--tileBack), 0 6px 0 #00000030; }
   .tile.small .emblem { height: 7px; }
   .tile.selected { transform: translateY(-10px); outline-width: 3px; }
   .mine { gap: 6px; }
@@ -384,7 +384,7 @@ label.file input { display: none; }
   .quiz { max-width: 780px; display: grid; grid-template-columns: minmax(150px, 0.7fr) 1.6fr; gap: 6px 18px; align-items: center; }
   .quiz .ask { grid-column: 1 / -1; font-size: 12px; }
   .quiz .prompt { margin: 0 0 16px; }
-  .bigtile { font-size: 21px; padding: 10px 14px; min-width: 0; min-height: 70px; box-shadow: inset 0 3px 0 #fffdf6, 0 5px 0 var(--ivory2), 0 11px 0 var(--tileBack), 0 13px 0 var(--tileBack2); }
+  .bigtile { font-size: 21px; padding: 10px 14px; min-width: 0; min-height: 70px; box-shadow: inset 0 3px 0 var(--ivoryHi, #fffdf6), 0 5px 0 var(--ivory2), 0 11px 0 var(--tileBack), 0 13px 0 var(--tileBack2); }
   .choices { gap: 10px 8px; }
   .choices button { padding: 6px 10px; font-size: 13px; gap: 8px; border-radius: 10px; box-shadow: 0 4px 0 var(--edge); }
   .choices button i { width: 24px; height: 24px; font-size: 12px; }
@@ -468,7 +468,7 @@ label.file input { display: none; }
 
 /* ── 対局中の教科書 ─────────────────── */
 .bookBtn { left: 96px; background: var(--purple); color: #fff; }
-.bookLayer { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: #4f62b8; }
+.bookLayer { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: var(--sky1, #4f62b8); }
 .bookLayer .home { position: relative; z-index: 1; }
 .bookLayer .quit { z-index: 61; }
 
@@ -509,7 +509,7 @@ label.file input { display: none; }
 
 /* ── アシスト・意味の表示・問題の制限時間 ─────────── */
 .tile.hinted::after { content: '捨'; position: absolute; top: -9px; right: -5px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 800; color: var(--ink); background: var(--yellow); box-shadow: 0 2px 0 #c79a12; text-shadow: none; }
-.tile .mean { flex: none; max-width: 100%; font-size: 9px; font-weight: 500; line-height: 1.15; color: var(--ink2); text-shadow: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tile .mean { flex: none; max-width: 100%; font-size: 9px; font-weight: 500; line-height: 1.15; color: var(--tileInk2, var(--ink2)); text-shadow: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .modal.quiz { position: relative; }
 .quizTimer { top: 0; left: 24px; right: 24px; height: 7px; border-radius: 0 0 4px 4px; }
 html.bigText .tile .face { font-size: min(20px, 23cqw); }

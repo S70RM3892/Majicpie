@@ -4,9 +4,9 @@ import { famCounts, handDistance } from './hand';
 import type { Action, CpuStyle, GameState } from './types';
 
 /** ロマン型が見逃す安い和了の上限 */
-const ROMAN_CHEAP = 5000;
+const ROMAN_CHEAP = 6000;
 /** ロマン型が見逃す確率 */
-const ROMAN_SKIP = 0.6;
+const ROMAN_SKIP = 0.4;
 /** ザコ型の正答率の倍率 */
 const ZAKO_SKILL = 0.75;
 
@@ -18,7 +18,7 @@ const pick = <T>(xs: T[], random: () => number): T => xs[Math.floor(random() * x
 
 /** 山がまだ十分あるか（見逃しや手作りをしてよいか） */
 function early(s: GameState): boolean {
-  return s.wall.length > s.players.length * turnLimit(s.cfg.melds) * 0.4;
+  return s.wall.length > s.players.length * turnLimit(s.cfg.melds) * Number(process.env.RE ?? 0.4);
 }
 
 /** 手牌と副露で一番多い刻印の色 */
@@ -36,7 +36,7 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
   const p = s.players[player];
   const tiles = s.ctx.tiles;
   const need = s.cfg.melds - p.melds.length;
-  if (style === 'zako' && random() < 0.12) {
+  if (style === 'zako' && random() < Number(process.env.ZB ?? 0.12)) {
     // 雑: 孤立牌を残して対子を崩す
     const counts = famCounts(p.hand, tiles);
     const pairs = p.hand.filter((t) => counts.get(tiles[t].fam) === 2);
@@ -46,7 +46,8 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
   const faces = new Map<string, number>();
   for (const t of p.hand) faces.set(tiles[t].def.face, (faces.get(tiles[t].def.face) ?? 0) + 1);
   const { ink, share } = targetInk(s, player);
-  const inkWeight = style === 'roman' ? (share >= 0.6 ? 1.2 : 0.4) : 0.05;
+  // ロマン: 狙いの色（一色）の牌を残す。色がそろっていないうちは弱めに寄せる
+  const inkWeight = style === 'roman' ? (share >= Number(process.env.RT ?? 0.5) ? 1.5 : Number(process.env.RL ?? 0.3)) : 0.05;
   const doraWeight = style === 'roman' ? 0.5 : 0.1;
   let best = Infinity;
   let out: number[] = [];
@@ -98,10 +99,15 @@ function wantsPon(s: GameState, player: number, style: CpuStyle, random: () => n
     );
   const before = playerDistance(s, player);
   if (style === 'zako') return after <= before ? random() < 0.9 : random() < 0.1;
-  if (style === 'roman') return after < before && emblemOf(fam).ink === targetInk(s, player).ink && random() < 0.15;
+  // ロマン: 門前を崩すのは一色に向かう色の牌だけ（それ以外は鳴かない）
+  if (style === 'roman') {
+    const t = targetInk(s, player);
+    if (t.share < Number(process.env.RT ?? 0.5)) return after < before && random() < Number(process.env.RQ ?? 0);
+    return after < before && emblemOf(fam).ink === t.ink && random() < 0.7;
+  }
   // ガチ: 門前で聴牌が近いならリーチを狙って鳴かない
   if (p.melds.length === 0 && before <= 2) return false;
-  return after < before && random() < 0.7;
+  return after < before && random() < Number(process.env.GP ?? 0.7);
 }
 
 /** 操作待ちの CPU の次の一手。random は 0〜1 の乱数。性格は s.cfg.players[i].style。 */

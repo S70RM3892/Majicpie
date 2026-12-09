@@ -1,6 +1,12 @@
 // 育成・ごほうび・スキン・ガチャの接続口。この export の名前と型は変えないこと。
-// 中身は meta 担当が実装する。今は何もしない空実装。
 import type { ReactElement } from 'react';
+import './meta.css';
+import { reward as giveReward } from './economy';
+import { applySkins as apply, current, useMetaSave } from './store';
+import { CoinBar as Bar } from './CoinBar';
+import { Gacha as GachaScreen } from './Gacha';
+import { Locker as LockerScreen } from './Locker';
+import { Records as RecordsScreen } from './Records';
 
 export type SkinSlot = 'tile' | 'table' | 'world' | 'cutin' | 'fx' | 'frame';
 export type Rarity = 'N' | 'R' | 'SR' | 'SSR';
@@ -24,6 +30,7 @@ export interface MetaState {
   loginStreak: number;
   /** 累計の記録（ランキングにも使う） */
   counters: { quizOk: number; quizNg: number; bestStreak: number; games: number; wins: number; bestTotal: number; bestYaku: string; yakuman: number; drills: number };
+  /** 達成した実績の id（名前は ACHIEVEMENTS から引く） */
   achievements: string[];
 }
 
@@ -43,41 +50,42 @@ export interface RewardResult {
 }
 
 export function getMeta(): MetaState {
-  return { coins: 0, xp: 0, level: 1, owned: [], equipped: { tile: '', table: '', world: '', cutin: '', fx: '', frame: '' }, loginStreak: 0, counters: { quizOk: 0, quizNg: 0, bestStreak: 0, games: 0, wins: 0, bestTotal: 0, bestYaku: '', yakuman: 0, drills: 0 }, achievements: [] };
+  return current();
 }
 
 export function useMeta(): MetaState {
-  return getMeta();
+  return useMetaSave();
 }
 
-/** 出来事に応じてコイン・経験値・実績を与える。演出（fx）もこの中で出してよい。 */
+/** 出来事に応じてコイン・経験値・実績を与える。演出（fx）もこの中で出す。 */
 export function reward(ev: RewardEvent): RewardResult {
-  void ev;
-  return { coins: 0, xp: 0, levelUp: null, achievements: [] };
+  return giveReward(ev);
 }
 
 /** 装備中のスキンを画面に反映する（CSS 変数を :root に書く）。起動時と装備の変更時に呼ぶ。 */
-export function applySkins(): void {}
+export function applySkins(): void {
+  apply();
+}
 
 /** ホーム上部の小さな表示（レベル・経験値・コイン） */
-export function CoinBar(): ReactElement | null {
-  return null;
-}
+export const CoinBar: () => ReactElement | null = Bar;
 
 /** ガチャの画面 */
-export function Gacha(props: { onExit: () => void }): ReactElement | null {
-  void props;
-  return null;
-}
+export const Gacha: (props: { onExit: () => void }) => ReactElement | null = GachaScreen;
 
 /** スキンの着せ替えの画面 */
-export function Locker(props: { onExit: () => void }): ReactElement | null {
-  void props;
-  return null;
-}
+export const Locker: (props: { onExit: () => void }) => ReactElement | null = LockerScreen;
 
 /** 実績と記録の画面 */
-export function Records(props: { onExit: () => void }): ReactElement | null {
-  void props;
-  return null;
-}
+export const Records: (props: { onExit: () => void }) => ReactElement | null = RecordsScreen;
+
+// ── 足した export ──
+export { MetaToasts } from './CoinBar';
+export { useMetaSave, equip, type MetaSave } from './store';
+export { SKINS, SLOTS, SLOT_NAMES, DEFAULTS, skinVars, type SkinDef } from './skins';
+export { ACHIEVEMENTS } from './achievements';
+export { SkinPreview } from './Preview';
+export { xpNeed } from './economy';
+
+// 読み込んだ時点で一度反映しておく（統合側の applySkins() 呼び出しより前の一瞬も既定以外の色になるように）
+apply();

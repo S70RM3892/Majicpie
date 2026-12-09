@@ -8,7 +8,7 @@ const d = (name: string, pts: number, tier: Yaku['tier'], desc: string, mult?: n
 
 /** 役の定義。evaluate はここから取り出して使う（ドラと品詞一色は名前と点を局ごとに変える）。 */
 const D = {
-  agari: d('和了', 1500, 0, '面子と雀頭をそろえて和了る'),
+  agari: d('和了', 1000, 0, '面子と雀頭をそろえて和了る'),
   tsumo: d('ツモ', 500, 0, '自分でツモった牌で和了る'),
   menzen: d('門前', 1000, 0, '一度もポンせずに和了る'),
   riichi: d('リーチ', 1000, 0, 'リーチをかけて和了る'),
@@ -17,14 +17,14 @@ const D = {
   speed: d('速攻', 500, 0, '早い巡目（面子の数×2+1 巡まで）で和了る'),
   dora: d('ドラ', 500, 0, 'ドラの組の牌 1 枚ごとに加点'),
   ura: d('裏ドラ', 500, 0, 'リーチで和了ると裏ドラの組が開く。その牌 1 枚ごとに加点'),
-  oya: d('親', 1000, 0, '親で和了る'),
+  oya: d('親', 500, 0, '親で和了る'),
   renchan: d('連荘', 1000, 0, '前の局に続けて和了る'),
   twin: d('双子', 500, 0, '雀頭が同じ牌 2 枚'),
   twinMeld: d('双子面子', 500, 0, '面子の中に同じ牌が 2 枚ある'),
   sanshoku: d('三色', 500, 0, '朱・緑・紺の刻印の組がそろう（面子と雀頭で）'),
   sanmon: d('三紋', 500, 0, '丸・竹・菱の刻印の組がそろう（面子と雀頭で）'),
   dousuu: d('同数', 500, 0, '全部の組の刻印の個数が同じ'),
-  choku: d('直撃', 1000, 0, '1 位の人からロンする'),
+  choku: d('直撃', 500, 0, '1 位の人からロンする'),
   hakushiki: d('博識', 1000, 0, '連続正解 10 問以上で和了る'),
   nangoYose: d('難語寄せ', 1000, 0, '牌の 2/3 以上が B2 以上の語'),
 
@@ -36,7 +36,7 @@ const D = {
   hadaka: d('裸単騎', 2000, 1, '面子を全部ポンして、残り 1 枚の待ちで和了る'),
   haitei: d('海底', 2000, 1, '山の最後の牌でツモ和了'),
   houtei: d('河底', 2000, 1, '最後の捨て牌でロン'),
-  gyakuten: d('大逆転', 1000, 0, '和了る前が最下位'),
+  gyakuten: d('大逆転', 1000, 0, '和了る前が最下位で、1 位と 10000 点以上離れている'),
   revenge: d('リベンジ', 1500, 1, 'この局で間違えた牌と同じ組で和了る'),
   kokufuku: d('克服', 2500, 1, 'この局で間違えた牌そのもので和了る'),
   daihaku: d('大博識', 2500, 1, '連続正解 20 問以上で和了る'),
@@ -46,11 +46,11 @@ const D = {
   nankan: d('難関', 1000, 0, 'C1 以上の語を含めて和了る'),
   joushou: d('常勝', 1500, 1, 'この対局で 3 回目以上の和了'),
 
-  isshoku: d('一色', 0, 2, '全部の牌の刻印が同じ色', 2),
-  doumon: d('同紋', 0, 2, '全部の牌の刻印が同じ形', 2),
-  kind: d('品詞一色', 0, 2, '全部の牌が同じ種類（名詞だけ・動詞だけ・名称だけ…）', 2),
-  nango: d('難語', 0, 2, '全部の牌が B2 以上の語', 2),
-  kiso: d('基礎', 0, 2, '全部の牌が A1・A2 の語', 2),
+  isshoku: d('一色', 2000, 2, '全部の牌の刻印が同じ色', 2),
+  doumon: d('同紋', 2000, 2, '全部の牌の刻印が同じ形', 2),
+  kind: d('品詞一色', 2000, 2, '全部の牌が同じ種類（名詞だけ・動詞だけ・名称だけ…）', 2),
+  nango: d('難語', 2000, 2, '全部の牌が B2 以上の語', 2),
+  kiso: d('基礎', 2000, 2, '全部の牌が A1・A2 の語', 2),
   chouhaku: d('超博識', 0, 2, '連続正解 30 問以上で和了る', 2),
   nomiss: d('ノーミス完走', 0, 2, '対局を通して 1 問も間違えずに最終局で和了る', 2),
   sanrenpa: d('三連覇', 0, 2, '3 局続けて和了る', 2),
@@ -59,7 +59,7 @@ const D = {
   chiihou: d('地和', 48000, 3, '子が最初のツモで和了る'),
   renhou: d('人和', 48000, 3, '最初のツモより前にロンする'),
   dokusen: d('独占', 48000, 3, '1 つの組の 8 枚を全部使って和了る'),
-  kanzen: d('完全暗記', 64000, 3, '一色・門前・全問正解を重ねる'),
+  kanzen: d('完全暗記', 64000, 3, '面子 3 つ以上で、一色・リーチ・全問正解を重ねる'),
   monshou: d('紋章', 48000, 3, '一色と同紋を重ねる（全部同じ刻印の系統）'),
   nizoku: d('二族', 48000, 3, '面子 3 つ以上で、全部の牌が 2 つの組だけ'),
   kiwami: d('博識の極み', 48000, 3, '連続正解 50 問以上で和了る'),
@@ -214,7 +214,7 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   if (firstDraw && s.dealer !== winner) add(D.chiihou);
   if (type === 'ron' && p.turns === 0 && closed) add(D.renhou);
   if ([...famCount.values()].some((c) => c >= 8)) add(D.dokusen);
-  if (inks.size === 1 && closed && p.misses === 0) add(D.kanzen);
+  if (s.cfg.melds >= 3 && inks.size === 1 && riichi && p.misses === 0) add(D.kanzen);
   else if (inks.size === 1 && shapes.size === 1) add(D.monshou);
   if (s.cfg.melds >= 3 && famCount.size <= 2) add(D.nizoku);
   if (streak >= 50) add(D.kiwami);
@@ -284,7 +284,7 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   if (wall === 0) add(type === 'tsumo' ? D.haitei : D.houtei);
   const before = s.players.map((q) => q.score);
   const spread = Math.max(...before) !== Math.min(...before);
-  if (spread && before[winner] === Math.min(...before) && before.filter((x) => x === before[winner]).length === 1) add(D.gyakuten);
+  if (before[winner] === Math.min(...before) && Math.max(...before) - before[winner] >= 10000) add(D.gyakuten);
   const from = type === 'ron' ? s.lastDiscard?.player : undefined;
   if (from !== undefined && spread && before[from] === Math.max(...before)) add(D.choku);
   const missed = p.missed ?? [];

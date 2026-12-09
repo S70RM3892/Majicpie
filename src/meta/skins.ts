@@ -42,7 +42,7 @@ function tile([id, name, rarity, desc]: Base, face: string, side: string, back: 
       '--ivoryHi': mix(face, '#ffffff', light ? 0.7 : 0.14),
       '--ivoryLo': mix(face, side, 0.55),
       '--tileBack': back, '--tileBack2': back2,
-      '--tileInk': ink, '--tileInk2': mix(ink, face, 0.4),
+      '--tileInk': ink, '--tileInk2': mix(ink, face, 0.3),
       '--tileArt': art,
     },
   };

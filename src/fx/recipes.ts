@@ -254,7 +254,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
     case 'win':
       if (L.motion) {
         plane({ kind: 'wipe', color: fxc[0], color2: fxc[2], dur: 0.45, alpha: 0.9 });
-        plane({ kind: 'rays', color: fxc[2], dur: 2.2, alpha: 0.28, x, y, delay: 0.2 });
+        plane({ kind: 'rays', color: P.paper, dur: 2.2, alpha: 0.2, x, y, delay: 0.2 });
       }
       firework(x, y, [fxc[0], fxc[2], P.paper, fxc[1]], n(150, L, 15), 0.15);
       cannons(n(40, L, 4), all, 0.2);
@@ -266,7 +266,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       if (L.motion) {
         plane({ kind: 'wipe', color: fxc[0], color2: fxc[2], dur: 0.45, alpha: 0.92 });
         plane({ kind: 'wipe', color: fxc[1], color2: fxc[3], dur: 0.45, alpha: 0.92, dir: -1, delay: 0.18 });
-        plane({ kind: 'rays', color: fxc[2], dur: 3.2, alpha: 0.3, x, y, delay: 0.35 });
+        plane({ kind: 'rays', color: P.paper, dur: 3.2, alpha: 0.22, x, y, delay: 0.35 });
       }
       firework(x, y, [fxc[0], fxc[2], P.paper, fxc[3]], n(200, L, 20), 0.3);
       firework(w * 0.22, h * 0.3, [fxc[1], P.paper, fxc[2]], n(60, L, 6), 0.9);
@@ -281,10 +281,10 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       if (L.motion) {
         // 色の面で画面全体を何度も塗り替える（1 秒に 3 回を超えない）
         const seq = [[fxc[3], fxc[2]], [fxc[1], fxc[0]], [P.purple, fxc[2]], [fxc[0], fxc[3]], [fxc[2], fxc[1]], [P.ink, fxc[2]]];
-        seq.forEach(([a, b], i) => plane({ kind: 'fill', color: a, color2: b, dur: 0.3, alpha: 0.82, delay: i * 0.4 }));
+        seq.forEach(([a, b], i) => plane({ kind: 'fill', color: a, color2: b, dur: 0.32, delay: i * 0.4 }));
         plane({ kind: 'stripes', color: P.paper, dur: 2.4, alpha: 0.35, delay: 0.1 });
-        plane({ kind: 'rays', color: fxc[2], dur: 5.5, alpha: 0.3, x, y, delay: 2.4 });
-        plane({ kind: 'rays', color: fxc[3], dur: 5.5, alpha: 0.18, x, y, dir: -1, delay: 2.5 });
+        plane({ kind: 'rays', color: P.paper, dur: 5.5, alpha: 0.22, x, y, delay: 2.4 });
+        plane({ kind: 'rays', color: fxc[2], dur: 5.5, alpha: 0.16, x, y, dir: -1, delay: 2.5 });
       }
       for (let i = 0; i < 6; i++) {
         const fx0 = i === 0 ? x : rnd(w * 0.15, w * 0.85);
@@ -317,7 +317,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
         p.shape = Shape.Coin; p.color = P.yellow; p.color2 = '#c5901a';
         p.x = x + rnd(-10, 10); p.y = y;
         p.vx = rnd(-220, 220); p.vy = rnd(-620, -360);
-        p.g = 1500; p.drag = 0.3; p.size = rnd(8, 12); p.rot = 0; p.vr = 0;
+        p.g = 1500; p.drag = 0.3; p.size = rnd(11, 16); p.rot = 0; p.vr = 0;
         p.wobV = rnd(9, 16); p.floor = floor; p.life = rnd(1.3, 1.8); p.delay = i * 0.025;
       }
       burst(x, y, n(8, L, 2), { speed: [120, 260], size: [3, 5], life: [0.3, 0.5], colors: [P.yellow, P.paper], g: 0, drag: 4, shapes: [Shape.Diamond] });
@@ -326,7 +326,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       break;
     }
     case 'levelup':
-      if (L.motion) plane({ kind: 'rays', color: P.yellow, dur: 1.6, alpha: 0.3, x, y });
+      if (L.motion) plane({ kind: 'rays', color: P.paper, dur: 1.6, alpha: 0.22, x, y });
       ring(x, y, P.yellow, 180, 0.5, 14);
       ring(x, y, fxc[1], 260, 0.65, 8, 0.1);
       emitter({
@@ -362,7 +362,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
     case 'gachaSR':
       if (L.motion) {
         plane({ kind: 'wipe', color: P.purple, color2: P.yellow, dur: 0.45, alpha: 0.9 });
-        plane({ kind: 'rays', color: P.purple, dur: 1.6, alpha: 0.3, x, y, delay: 0.15 });
+        plane({ kind: 'rays', color: P.paper, dur: 1.6, alpha: 0.22, x, y, delay: 0.15 });
       }
       firework(x, y, [P.purple, P.yellow, P.paper], n(110, L, 12), 0.12);
       cannons(n(25, L, 3), [P.purple, P.yellow, P.paper], 0.2);
@@ -372,9 +372,9 @@ export function run(name: FxName, opts: FxOpts = {}): void {
     case 'gachaSSR': {
       const gold = [P.yellow, P.coral, P.orange, P.paper, P.purple, P.teal];
       if (L.motion) {
-        plane({ kind: 'fill', color: P.yellow, color2: P.coral, dur: 0.3, alpha: 0.85 });
-        plane({ kind: 'fill', color: P.purple, color2: P.yellow, dur: 0.3, alpha: 0.85, delay: 0.4 });
-        plane({ kind: 'rays', color: P.yellow, dur: 3, alpha: 0.32, x, y, delay: 0.3 });
+        plane({ kind: 'fill', color: P.yellow, color2: P.coral, dur: 0.32 });
+        plane({ kind: 'fill', color: P.purple, color2: P.yellow, dur: 0.32, delay: 0.4 });
+        plane({ kind: 'rays', color: P.paper, dur: 3, alpha: 0.24, x, y, delay: 0.3 });
       }
       firework(x, y, gold, n(200, L, 20), 0.1);
       firework(w * 0.25, h * 0.3, gold, n(50, L, 5), 0.7);
@@ -387,12 +387,11 @@ export function run(name: FxName, opts: FxOpts = {}): void {
     }
     case 'fever':
       if (L.motion) {
-        plane({ kind: 'stripes', color: P.yellow, dur: 1.6, alpha: 0.4 });
+        plane({ kind: 'stripes', color: P.paper, dur: 1.6, alpha: 0.3 });
         plane({ kind: 'wipe', color: P.purple, color2: P.yellow, dur: 0.45, alpha: 0.9 });
       }
       cannons(n(50, L, 4), [P.purple, P.yellow, P.coral, P.paper], 0.1);
       rain(2, 50 * L.mul, [P.purple, P.yellow, P.coral], 0.3);
-      text ??= 'FEVER!';
       sh(L, 10, 300);
       vibrate([20, 20, 20, 20, 20, 20, 80]);
       break;

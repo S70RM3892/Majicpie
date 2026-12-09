@@ -1,9 +1,57 @@
 import { useMemo, useState } from 'react';
 import { decks, type DeckKey } from '../data/decks';
-import { weakFaces } from '../stats';
+import { faceDebts, weakFaces } from '../stats';
+import { cardsOf, Drill, dueCount, masteryOf, Meter, Pips } from '../study';
 import { Backdrop } from './Backdrop';
 
 const PAGE = 40;
+type Sort = 'default' | 'mastery' | 'weak';
+const SORTS: [Sort, string][] = [
+  ['default', '並び: 既定'],
+  ['mastery', '並び: 習熟度が低い順'],
+  ['weak', '並び: 苦手が多い順'],
+];
+/** 役の定義（engine/yaku.ts の YAKU と同じ形） */
+export interface YakuDef {
+  name: string;
+  pts: number;
+  mult?: number;
+  tier: number;
+  desc: string;
+}
+const TIERS = ['基本', '良い役', 'ロマン', '役満級'];
+
+/** 役の一覧の章: tier ごとに区切った表 */
+function YakuChapter({ yaku }: { yaku: YakuDef[] }) {
+  const tiers = [...new Set(yaku.map((y) => y.tier))].sort((a, b) => a - b);
+  return (
+    <section>
+      <h2>役の一覧（{yaku.length} 個）</h2>
+      <p className="dim">点は足し算、×の役は最後に掛け算。和了・ドラ以外の役が 1 つ以上ないと和了れない（1 役しばり）。</p>
+      {tiers.map((t) => (
+        <div key={t} className={`yakuTier t${t}`}>
+          <h3>{TIERS[t] ?? `tier ${t}`}</h3>
+          <table className="weak yakuTable">
+            <tbody>
+              {yaku
+                .filter((y) => y.tier === t)
+                .map((y) => (
+                  <tr key={y.name}>
+                    <th>{y.name}</th>
+                    <td className="pts">
+                      {y.pts > 0 && `+${y.pts}`}
+                      {y.mult && y.mult !== 1 ? ` ×${y.mult}` : ''}
+                    </td>
+                    <td className="dim">{y.desc}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </section>
+  );
+}
 const DECKS: [DeckKey, string][] = [
   ['english', '英単語'],
   ['englishHard', '英単語（B2 以上）'],
@@ -11,23 +59,50 @@ const DECKS: [DeckKey, string][] = [
 ];
 
 /** 和了るための教科書: 勝ち方の手順と、全部の組（面子になる牌の一覧） */
-export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: number; onExit: () => void }) {
+export function Textbook({ deckKey, melds, onExit, yaku }: { deckKey: DeckKey; melds: number; onExit: () => void; yaku?: YakuDef[] }) {
   const [key, setKey] = useState(deckKey);
   const [query, setQuery] = useState('');
   const [weakOnly, setWeakOnly] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const [hide, setHide] = useState(false);
+  const [sort, setSort] = useState<Sort>('default');
+  /** 特訓の画面を出しているとき、その組の id（空の配列はデッキ全体） */
+  const [drill, setDrill] = useState<string[] | null>(null);
+  const [tick, setTick] = useState(0);
   const deck = decks[key];
-  const weak = useMemo(() => weakFaces(deck.id), [deck]);
+  // 特訓から戻ったら tick が変わり、習熟度を読み直す
+  const weak = useMemo(() => (void tick, weakFaces(deck.id)), [deck, tick]);
+  const cards = useMemo(() => (void tick, cardsOf(deck.id)), [deck, tick]);
+  const debts = useMemo(() => (void tick, faceDebts(deck.id)), [deck, tick]);
+  const famMastery = useMemo(() => new Map(deck.families.map((f) => [f.id, masteryOf(f.members.map((m) => m.face), cards)])), [deck, cards]);
+  const allMastery = useMemo(() => masteryOf(deck.families.flatMap((f) => f.members.map((m) => m.face)), cards), [deck, cards]);
+  const due = useMemo(() => (void tick, dueCount(deck.id)), [deck, tick]);
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return deck.families.filter((f) => {
+    const list = deck.families.filter((f) => {
       if (weakOnly && !f.members.some((m) => weak.has(m.face))) return false;
       if (!q) return true;
       return f.label.toLowerCase().includes(q) || f.members.some((m) => m.face.toLowerCase().includes(q) || m.answer.toLowerCase().includes(q) || m.kind.includes(q) || (m.q ?? '').includes(q));
     });
-  }, [deck, query, weakOnly, weak]);
+    const m = (id: string) => famMastery.get(id) ?? 0;
+    const d = (f: (typeof list)[number]) => f.members.reduce((a, x) => a + (debts.get(x.face) ?? 0), 0);
+    if (sort === 'mastery') return list.slice().sort((a, b) => m(a.id) - m(b.id));
+    if (sort === 'weak') return list.slice().sort((a, b) => d(b) - d(a) || m(a.id) - m(b.id));
+    return list;
+  }, [deck, query, weakOnly, weak, sort, famMastery, debts]);
   const reset = () => setShown(PAGE);
+
+  if (drill)
+    return (
+      <Drill
+        deckKey={key}
+        families={drill.length ? drill : undefined}
+        onExit={() => {
+          setDrill(null);
+          setTick((t) => t + 1);
+        }}
+      />
+    );
 
   return (
     <main className="home book">
@@ -36,6 +111,7 @@ export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: 
         ← 戻る
       </button>
       <h1 className="logo">和了れる教科書</h1>
+      {yaku && yaku.length > 0 && <YakuChapter yaku={yaku} />}
 
       <section>
         <h2>1. 和了の形</h2>
@@ -164,6 +240,15 @@ export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: 
             </button>
           ))}
         </div>
+        <div className="bookDrill">
+          <button className="start" onClick={() => setDrill([])}>
+            特訓する
+          </button>
+          <span className="dim">
+            今日の復習 <b>{due}</b> 枚 ・ 習熟度 <b>{Math.round(allMastery * 100)}%</b>
+          </span>
+          <Meter value={allMastery} />
+        </div>
         <div className="tools">
           <input
             type="text"
@@ -186,6 +271,20 @@ export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: 
           <button className={hide ? 'on' : ''} onClick={() => setHide(!hide)}>
             答えを隠す
           </button>
+          <select
+            value={sort}
+            aria-label="並べ替え"
+            onChange={(e) => {
+              setSort(e.target.value as Sort);
+              reset();
+            }}
+          >
+            {SORTS.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
         </div>
         <p className="dim">
           {found.length} 組 / 全 {deck.families.length} 組{hide && '。押している間だけ答えが見える'}
@@ -193,11 +292,23 @@ export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: 
         <ul className={`fams ${hide ? 'hide' : ''}`}>
           {found.slice(0, shown).map((f) => (
             <li key={f.id}>
-              <h3>{f.label}</h3>
+              <div className="htop">
+                <h3>{f.label}</h3>
+                <button className="famDrill" onClick={() => setDrill([f.id, ...(f.related ?? []).filter((r) => deck.families.some((g) => g.id === r))])}>
+                  この組を特訓
+                </button>
+              </div>
+              <div className="mhead">
+                <Meter value={famMastery.get(f.id) ?? 0} />
+                <small>{Math.round((famMastery.get(f.id) ?? 0) * 100)}%</small>
+              </div>
               <div className="members">
                 {f.members.map((m) => (
                   <button key={m.face} className={weak.has(m.face) ? 'weakOne' : ''}>
-                    <b>{m.face}</b>
+                    <b>
+                      {m.face}
+                      <Pips stage={cards[m.face]?.s ?? 0} />
+                    </b>
                     <span>{m.answer}</span>
                   </button>
                 ))}

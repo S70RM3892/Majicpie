@@ -52,33 +52,19 @@ let W = 0;
 let H = 0;
 let raf = 0;
 let last = 0;
+// 遅い端末では canvas の解像度を下げる（塗る画素の量が一番効く）
+let dprCap = 2;
+let slow = 0;
 
-// 単位の大きさ（半径 1）の形。setTransform で拡大・回転して塗る。
+// 輪とコインの単位円。setTransform で拡大・回転して塗る。
 const paths = typeof Path2D === 'undefined' ? null : makePaths();
 
 function makePaths() {
-  const poly = (n: number, r0: number, r1 = r0, off = -Math.PI / 2) => {
-    const p = new Path2D();
-    const k = r0 === r1 ? n : n * 2;
-    for (let i = 0; i < k; i++) {
-      const a = off + (i / k) * Math.PI * 2;
-      const r = i % 2 === 0 ? r0 : r1;
-      if (i === 0) p.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else p.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    p.closePath();
-    return p;
-  };
-  const sq = new Path2D();
-  sq.roundRect(-0.85, -0.85, 1.7, 1.7, 0.28);
-  const conf = new Path2D();
-  conf.rect(-1, -0.5, 2, 1);
   const circ = new Path2D();
   circ.arc(0, 0, 1, 0, Math.PI * 2);
   const inner = new Path2D();
   inner.arc(0, 0, 0.62, 0, Math.PI * 2);
-  const diamond = poly(4, 1, 1, 0);
-  return { tri: poly(3, 1.1), sq, hex: poly(6, 1), star: poly(5, 1.15, 0.5), conf, circ, inner, diamond };
+  return { circ, inner };
 }
 
 function now(): number {
@@ -110,7 +96,7 @@ export function attached(): boolean {
 function resize(): void {
   if (!canvas) return;
   // 細かすぎる画面は 2 倍で止める（粒の塗りの量を抑える）
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min(dprCap, window.devicePixelRatio || 1);
   W = window.innerWidth;
   H = window.innerHeight;
   canvas.width = Math.round(W * dpr);
@@ -123,6 +109,12 @@ export function size(): { w: number; h: number } {
 
 export function count(): number {
   return live.length;
+}
+
+let cost = 0;
+/** 1 フレームの更新 + 描画にかかった時間（ms、移動平均）。確認用 */
+export function frameCost(): number {
+  return cost;
 }
 
 /** 粒を 1 つ取り出して既定値で埋める。上限なら null。 */
@@ -159,16 +151,29 @@ function kick(): void {
 
 function frame(): void {
   const t = now();
+  const gap = t - last;
   // タブ復帰などの大きな飛びは 1/30 秒として扱う
-  const dt = Math.min(1 / 30, (t - last) / 1000);
+  const dt = Math.min(1 / 30, gap / 1000);
+  adapt(gap);
   last = t;
   update(dt);
   draw();
+  cost = cost * 0.9 + (now() - t) * 0.1;
   if (live.length || planes.length || emitters.length) raf = requestAnimationFrame(frame);
   else {
     raf = 0;
     ctx?.setTransform(1, 0, 0, 1, 0, 0);
     ctx?.clearRect(0, 0, canvas?.width ?? 0, canvas?.height ?? 0);
+  }
+}
+
+function adapt(gap: number): void {
+  if (live.length < 150 || dprCap <= 1 || gap > 200) return;
+  slow = gap > 21 ? slow + 1 : Math.max(0, slow - 1);
+  if (slow > 20) {
+    slow = 0;
+    dprCap = Math.max(1, dprCap - 0.5);
+    resize();
   }
 }
 
@@ -227,50 +232,92 @@ function update(dt: number): void {
   }
 }
 
+// 多角形の粒は色ごとに 1 本のパスにまとめて 1 回で塗る（fill の回数を減らす）
+const VERTS: (number[] | null)[] = (() => {
+  const poly = (n: number, r0: number, r1 = r0, off = -Math.PI / 2) => {
+    const v: number[] = [];
+    const k = r0 === r1 ? n : n * 2;
+    for (let i = 0; i < k; i++) {
+      const a = off + (i / k) * Math.PI * 2;
+      const r = i % 2 === 0 ? r0 : r1;
+      v.push(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    return v;
+  };
+  const v: (number[] | null)[] = [];
+  v[Shape.Tri] = poly(3, 1.1);
+  v[Shape.Square] = [-0.85, -0.85, 0.85, -0.85, 0.85, 0.85, -0.85, 0.85];
+  v[Shape.Hex] = poly(6, 1);
+  v[Shape.Star] = poly(5, 1.15, 0.5);
+  v[Shape.Diamond] = poly(4, 1, 1, 0);
+  v[Shape.Confetti] = [-1, -0.5, 1, -0.5, 1, 0.5, -1, 0.5];
+  v[Shape.Ring] = null;
+  v[Shape.Coin] = null;
+  v[Shape.Text] = null;
+  return v;
+})();
+const buckets = new Map<string, Particle[]>();
+const extra: Particle[] = [];
+
 function draw(): void {
   const c = ctx;
   if (!c || !paths) return;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, W * dpr, H * dpr);
   for (const pl of planes) if (pl.delay <= 0) drawPlane(c, pl);
+  if (buckets.size > 48) buckets.clear();
   for (const p of live) {
     if (p.delay > 0) continue;
-    // 寿命の最後の 0.25 秒で縮んで消える（透明にはしない）
+    if (VERTS[p.shape]) {
+      let b = buckets.get(p.color);
+      if (!b) buckets.set(p.color, (b = []));
+      b.push(p);
+    } else extra.push(p);
+  }
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const [color, list] of buckets) {
+    if (!list.length) continue;
+    c.fillStyle = color;
+    c.beginPath();
+    for (const p of list) {
+      // 寿命の最後の 0.25 秒で縮んで消える（透明にはしない）
+      const rest = p.life - p.age;
+      const s = p.size * (rest < 0.25 ? rest / 0.25 : 1);
+      if (s <= 0.2) continue;
+      const cos = Math.cos(p.rot);
+      const sin = Math.sin(p.rot);
+      const sy = p.shape === Shape.Confetti ? s * Math.cos(p.wob * 1.7) : s;
+      const a = s * cos, b = s * sin, cc = -sy * sin, d = sy * cos;
+      const v = VERTS[p.shape]!;
+      c.moveTo(p.x + a * v[0] + cc * v[1], p.y + b * v[0] + d * v[1]);
+      for (let i = 2; i < v.length; i += 2) c.lineTo(p.x + a * v[i] + cc * v[i + 1], p.y + b * v[i] + d * v[i + 1]);
+      c.closePath();
+    }
+    c.fill();
+    list.length = 0;
+  }
+  for (const p of extra) {
     const rest = p.life - p.age;
     const s = p.size * (rest < 0.25 ? rest / 0.25 : 1);
     if (s <= 0.2) continue;
+    if (p.shape === Shape.Text) { drawText(c, p, s); continue; }
     const cos = Math.cos(p.rot);
     const sin = Math.sin(p.rot);
-    let sx = s;
-    let sy = s;
-    if (p.shape === Shape.Confetti) sy = s * Math.cos(p.wob * 1.7);
-    else if (p.shape === Shape.Coin) sx = s * Math.cos(p.wob);
-    c.setTransform(dpr * sx * cos, dpr * sx * sin, -dpr * sy * sin, dpr * sy * cos, dpr * p.x, dpr * p.y);
-    c.fillStyle = p.color;
-    switch (p.shape) {
-      case Shape.Tri: c.fill(paths.tri); break;
-      case Shape.Square: c.fill(paths.sq); break;
-      case Shape.Hex: c.fill(paths.hex); break;
-      case Shape.Star: c.fill(paths.star); break;
-      case Shape.Diamond: c.fill(paths.diamond); break;
-      case Shape.Confetti: c.fill(paths.conf); break;
-      case Shape.Ring: {
-        // 太さは時間とともに細る
-        c.strokeStyle = p.color;
-        c.lineWidth = Math.max(0.02, (p.wobV || 0.3) * (1 - p.age / p.life));
-        c.stroke(paths.circ);
-        break;
-      }
-      case Shape.Coin: {
-        c.fillStyle = p.color2 || '#c5901a';
-        c.fill(paths.circ);
-        c.fillStyle = p.color;
-        c.fill(paths.inner);
-        break;
-      }
-      case Shape.Text: drawText(c, p, s); break;
+    const sx = p.shape === Shape.Coin ? s * Math.cos(p.wob) : s;
+    c.setTransform(dpr * sx * cos, dpr * sx * sin, -dpr * s * sin, dpr * s * cos, dpr * p.x, dpr * p.y);
+    if (p.shape === Shape.Ring) {
+      // 太さは時間とともに細る
+      c.strokeStyle = p.color;
+      c.lineWidth = Math.max(0.02, (p.wobV || 0.3) * (1 - p.age / p.life));
+      c.stroke(paths.circ);
+    } else {
+      c.fillStyle = p.color2 || '#c5901a';
+      c.fill(paths.circ);
+      c.fillStyle = p.color;
+      c.fill(paths.inner);
     }
   }
+  extra.length = 0;
 }
 
 function drawText(c: CanvasRenderingContext2D, p: Particle, s: number): void {
@@ -310,25 +357,24 @@ function drawPlane(c: CanvasRenderingContext2D, pl: Plane): void {
       break;
     }
     case 'fill': {
-      // 2 色の斜め分割で全面を塗り、最後に斜めに切って抜ける
-      const out = k > 0.6 ? (k - 0.6) / 0.4 : 0;
-      c.fillStyle = pl.color;
-      c.beginPath();
-      c.moveTo(W * out * 1.6, 0);
-      c.lineTo(W, 0);
-      c.lineTo(W, H);
-      c.lineTo(W * out * 1.6 - H * 0.5, H);
-      c.closePath();
-      c.fill();
-      c.fillStyle = pl.color2;
-      const sx = W * (0.55 + out);
-      c.beginPath();
-      c.moveTo(sx, 0);
-      c.lineTo(W, 0);
-      c.lineTo(W, H);
-      c.lineTo(sx - H * 0.5, H);
-      c.closePath();
-      c.fill();
+      // 2 色の斜め分割の面が斜めに入って全面を塗り、斜めに抜ける（点滅にしない）
+      const span = W + H * 0.5;
+      const r = k < 0.3 ? ease(k / 0.3) * span : span;
+      const l = k > 0.65 ? ease((k - 0.65) / 0.35) * span : 0;
+      const band = (a: number, b: number, col: string) => {
+        if (b <= a) return;
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(a, 0);
+        c.lineTo(b, 0);
+        c.lineTo(b - H * 0.5, H);
+        c.lineTo(a - H * 0.5, H);
+        c.closePath();
+        c.fill();
+      };
+      const split = span * 0.56;
+      band(l, Math.min(r, split), pl.color);
+      band(Math.max(l, split), r, pl.color2);
       break;
     }
     case 'rays': {
