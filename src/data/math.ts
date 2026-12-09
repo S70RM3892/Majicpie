@@ -293,7 +293,7 @@ const families: FamilyDef[] = [
     label: '極限',
     members: [
       diff('lim[x→0] sinx/x', '1'),
-      diff('lim[x→0](1−cosx)/x²', '1/2'),
+      diff('(1−cosx)/x²', '1/2', 'x→0 のときの極限は？'),
       diff('lim[h→0](1+h)^(1/h)', 'e'),
       diff('lim rⁿ（|r|<1）', '0'),
       diff('Σarⁿ⁻¹（|r|<1）', 'a/(1−r)', '無限等比級数の和は？'),

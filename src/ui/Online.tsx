@@ -472,12 +472,6 @@ export function RoomChat({ live, messages, me, seats, canSend = true }: { live: 
   const [open, setOpen] = useState(false);
   const [cool, setCool] = useState(false);
   const [, setTick] = useState(0);
-  // 吹き出しを時間で消す
-  useEffect(() => {
-    if (messages.length === 0) return;
-    const id = setTimeout(() => setTick((t) => t + 1), 300);
-    return () => clearTimeout(id);
-  });
   const send = (b: ChatBody) => {
     if (!live || cool) return;
     if (!live.send(b)) return;
@@ -489,6 +483,13 @@ export function RoomChat({ live, messages, me, seats, canSend = true }: { live: 
   // 1 人 1 つ（新しいもの）だけ出す
   const shown = new Map<string, ChatMessage>();
   for (const m of messages) if (now - m.at < CHAT_SHOW_MS) shown.set(m.uid, m);
+  // 出ている吹き出しが消える時刻に描き直す
+  const nextExpiry = Math.min(...[...shown.values()].map((m) => m.at + CHAT_SHOW_MS));
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const id = setTimeout(() => setTick((t) => t + 1), Math.max(0, nextExpiry - Date.now()) + 20);
+    return () => clearTimeout(id);
+  }, [nextExpiry]);
   const n = seats.length || 4;
   return (
     <>

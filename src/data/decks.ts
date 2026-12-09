@@ -1,6 +1,9 @@
 import type { Deck, FamilyDef } from '../engine/types';
 import { chemistry } from './chemistry';
 import englishData from './english.json';
+import { kobun } from './kobun';
+import { math } from './math';
+import { physics } from './physics';
 
 const englishFamilies = englishData.families as FamilyDef[];
 
@@ -31,5 +34,5 @@ export const englishKyodai: Deck = {
   families: kyodaiFamilies.map((f) => ({ ...f, related: (f.related ?? []).filter((r) => kyodaiIds.has(r)) })),
 };
 
-export const decks = { english, englishKyodai, englishHard, chemistry };
+export const decks = { english, englishKyodai, englishHard, chemistry, kobun, math, physics };
 export type DeckKey = keyof typeof decks;

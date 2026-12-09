@@ -6,7 +6,6 @@ import { kobun } from './kobun';
 import { math } from './math';
 import { physics } from './physics';
 
-const MIN_MEMBERS = 4;
 const MAX_MELDS = 4;
 
 /** 牌の表の見た目の幅（全角 1、半角 0.5、結合文字 0） */
@@ -40,9 +39,9 @@ function cfg(melds: number, n: number): GameConfig {
 const cases: [string, Deck, number][] = [
   // [名前, デッキ, 牌の表の幅の上限]
   ['化学', chemistry, 16],
-  ['古文単語', kobun, 11],
-  ['数学の公式', math, 11],
-  ['物理の公式', physics, 11],
+  ['古文単語', kobun, 10],
+  ['数学の公式', math, 10],
+  ['物理の公式', physics, 10],
 ];
 
 describe.each(cases)('%s', (_name, deck, maxWidth) => {

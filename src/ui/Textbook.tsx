@@ -52,11 +52,7 @@ function YakuChapter({ yaku }: { yaku: YakuDef[] }) {
     </section>
   );
 }
-const DECKS: [DeckKey, string][] = [
-  ['english', '英単語'],
-  ['englishHard', '英単語（B2 以上）'],
-  ['chemistry', '化学'],
-];
+const DECKS: [DeckKey, string][] = (Object.keys(decks) as DeckKey[]).map((k) => [k, decks[k].name]);
 
 /** 和了るための教科書: 勝ち方の手順と、全部の組（面子になる牌の一覧） */
 export function Textbook({ deckKey, melds, onExit, yaku }: { deckKey: DeckKey; melds: number; onExit: () => void; yaku?: YakuDef[] }) {

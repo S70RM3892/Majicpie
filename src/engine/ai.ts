@@ -11,10 +11,10 @@ import { evaluate, hasRealYaku } from './yaku';
  * lateSkip: 山が半分を切ってから見逃す確率 / ink: 一色を狙い始める、一番多い色の割合 / inkW: 狙いの色の牌を残す強さ / pon: 鳴く確率の倍率 /
  * attrs: 狙う性質（色=一色、形=同紋、種類=品詞一色）。手の中で一番そろっているものを狙う
  */
-export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number; ponOff: number; lam: number; late: boolean; attrs: Attr[] }> = {
-  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, attrs: ['ink'] },
-  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, attrs: ['ink'] },
-  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, attrs: ['ink'] },
+export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number; ponOff: number; lam: number; late: boolean; gap: number; attrs: Attr[] }> = {
+  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, gap: 99, attrs: ['ink'] },
+  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, gap: 99, attrs: ['ink'] },
+  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, gap: 99, attrs: ['ink'] },
 };
 
 function roman(s: GameState): (typeof ROMAN_BY_MELDS)[number] {
@@ -109,7 +109,9 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
   const inkWeight = style === 'roman' ? (share >= roman(s).ink ? roman(s).inkW : 0.05) : 0.05;
   const doraWeight = style === 'roman' ? 0.5 : 0.1;
   // ロマン: 狙いの性質の牌だけで和了形まであと何枚か、も重みをつけて見る
-  const lam = style === 'roman' && share >= roman(s).ink ? roman(s).lam : 0;
+  let lam = style === 'roman' && share >= roman(s).ink ? roman(s).lam : 0;
+  // 狙いの手が普通の手より gap 枚以上遠ければ、狙わない
+  if (lam > 0 && handDistance(p.hand.filter(match), tiles, need) - handDistance(p.hand, tiles, need) > roman(s).gap) lam = 0;
   let best = Infinity;
   let out: number[] = [];
   for (const t of p.hand) {
