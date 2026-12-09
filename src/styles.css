@@ -97,3 +97,17 @@ button:disabled { cursor: default; }
   .drawn { margin-left: 0; }
   .drawn .tile { box-shadow: 0 0 0 2px #ffffff80; }
 }
+
+/* 持ち時間 */
+.timer { flex: 1; min-width: 60px; height: 6px; border-radius: 3px; background: var(--accent); transform-origin: left; animation: shrink linear forwards; }
+@keyframes shrink { to { transform: scaleX(0); background: #d2483a; } }
+
+/* 通信対戦 */
+.online input { font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #ffffff40; background: #00000030; color: var(--ink); width: 100%; margin-bottom: 8px; }
+.online .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.online .row > * { flex: 1; }
+.online .code { font-size: 40px; letter-spacing: 8px; font-weight: 700; text-align: center; margin: 8px 0; }
+.online .error { color: #ffb4a8; min-height: 22px; margin: 6px 0; font-size: 14px; }
+.online ul { padding-left: 20px; line-height: 1.8; }
+.start.alt { margin-top: 10px; background: transparent; color: var(--accent); }
+.table header { position: relative; z-index: 11; }

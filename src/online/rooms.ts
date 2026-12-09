@@ -1,0 +1,124 @@
+import type { DeckKey } from '../data/decks';
+import { getClient, type Account } from './client';
+import type { Packed } from './serialize';
+
+export interface RoomConfig {
+  deck: DeckKey;
+  melds: number;
+  rounds: number;
+  skill: number;
+}
+
+/** 席。uid が null の席は CPU。 */
+export interface Seat {
+  uid: string | null;
+  name: string;
+}
+
+export interface Room {
+  code: string;
+  host: string;
+  config: RoomConfig;
+  seats: Seat[];
+  status: 'lobby' | 'playing';
+  state: Packed | null;
+  version: number;
+}
+
+export interface Member {
+  user_id: string;
+  name: string;
+}
+
+const COLS = 'code,host,config,seats,status,state,version';
+// 読み間違えやすい文字（0 O 1 I）は使わない
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function fail(what: string, error: { message: string } | null): void {
+  if (error) throw new Error(`${what}: ${error.message}`);
+}
+
+function newCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(5));
+  return [...bytes].map((b) => ALPHABET[b % ALPHABET.length]).join('');
+}
+
+async function addMember(code: string, me: Account): Promise<void> {
+  const { error } = await getClient().from('mj_members').insert({ room: code, user_id: me.id, name: me.name });
+  if (!error || error.code === '23505') return; // 23505: もう参加している
+  if (error.code === '23503') throw new Error('その部屋は見つかりません');
+  fail('入室', error);
+}
+
+export async function createRoom(me: Account, config: RoomConfig): Promise<Room> {
+  const sb = getClient();
+  // 自分が前に作った部屋は片付ける
+  await sb.from('mj_rooms').delete().eq('host', me.id);
+  const { data, error } = await sb.from('mj_rooms').insert({ code: newCode(), host: me.id, config }).select(COLS).single();
+  fail('部屋の作成', error);
+  await addMember((data as Room).code, me);
+  return data as Room;
+}
+
+export async function joinRoom(me: Account, code: string): Promise<Room> {
+  await addMember(code, me);
+  const room = await fetchRoom(code);
+  if (!room) throw new Error('その部屋は見つかりません');
+  return room;
+}
+
+export async function leaveRoom(me: Account, room: Room): Promise<void> {
+  const sb = getClient();
+  if (room.host === me.id) await sb.from('mj_rooms').delete().eq('code', room.code);
+  else await sb.from('mj_members').delete().eq('room', room.code).eq('user_id', me.id);
+}
+
+export async function fetchRoom(code: string): Promise<Room | null> {
+  const { data, error } = await getClient().from('mj_rooms').select(COLS).eq('code', code).maybeSingle();
+  fail('部屋の取得', error);
+  return data as Room | null;
+}
+
+export async function fetchMembers(code: string): Promise<Member[]> {
+  const { data, error } = await getClient().from('mj_members').select('user_id,name').eq('room', code).order('joined_at');
+  fail('参加者の取得', error);
+  return (data ?? []) as Member[];
+}
+
+/**
+ * 部屋を書き換える。version が手元と同じときだけ成功する（他の人が先に書いていたら false）。
+ */
+export async function pushRoom(room: Room, patch: Partial<Pick<Room, 'seats' | 'status' | 'state' | 'config'>>): Promise<boolean> {
+  const { data, error } = await getClient()
+    .from('mj_rooms')
+    .update({ ...patch, version: room.version + 1 })
+    .eq('code', room.code)
+    .eq('version', room.version)
+    .select('version');
+  fail('送信', error);
+  return (data ?? []).length > 0;
+}
+
+/** 部屋の変更を受け取る。取りこぼしに備えて定期的にも読みにいく。戻り値で解除。 */
+export function watchRoom(code: string, onRoom: (room: Room | null) => void): () => void {
+  const sb = getClient();
+  let stopped = false;
+  const refresh = () =>
+    fetchRoom(code)
+      .then((r) => !stopped && onRoom(r))
+      .catch(() => {});
+  const channel = sb
+    .channel(`mj-room-${code}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'mj_rooms', filter: `code=eq.${code}` }, (payload) => {
+      if (stopped) return;
+      if (payload.eventType === 'DELETE') onRoom(null);
+      else onRoom(payload.new as Room);
+    })
+    .subscribe();
+  const timer = setInterval(refresh, 3000);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+    void sb.removeChannel(channel);
+  };
+}

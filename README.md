@@ -12,6 +12,13 @@
 - 役: 和了 1000 / ツモ 500 / 門前 1000 / 全問正解 500 / 速攻 500
 - 間違えた牌は端末に記録され、その牌を含む組が次の対局から出やすくなる。
 
+## オンライン対戦
+
+- 名前と合言葉でアカウントを作る。Kioxia（tango-dojo）と同じ Supabase プロジェクトを使うので、Kioxia のアカウントでそのまま入れる。
+- ホストが部屋を作り、5 文字の部屋コードを友達に伝える。4 人に足りない席は CPU が入る。
+- 自分の番で 40 秒たつと時間切れ（問題は誤答扱い、手番はツモ切り）。
+- 対局の状態は部屋の参加者だけが読み書きできる（`supabase/migrations/`）。参加者どうしは技術的には相手の手牌を読めるので、友達と遊ぶ前提。
+
 ## 開発
 
 ```sh
@@ -25,6 +32,7 @@ npm run build   # dist/ に出力
 - `src/data/chemistry.ts` 化学の牌（手書き）
 - `src/data/english.json` 英単語の牌。Kioxia の単語データから作る:
   `npm run data:english -- <Kioxia の src/data/builtin.json>`
+- `src/online/` アカウントと部屋の同期（Supabase）
 - `src/ui/` 画面
 
 `main` に push すると GitHub Pages に公開される（リポジトリの Settings → Pages で Source を GitHub Actions にする）。

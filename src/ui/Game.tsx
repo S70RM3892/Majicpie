@@ -1,16 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
-import { cpuAction } from '../engine/ai';
-import { canTsumo, createGame, pendingPlayer, playerDistance, step } from '../engine/game';
+import { useEffect, useRef, useState } from 'react';
+import { cpuAction, timeoutAction } from '../engine/ai';
+import { canTsumo, pendingPlayer, playerDistance } from '../engine/game';
 import { waits } from '../engine/hand';
-import type { Action, Deck, GameConfig, GameEvent, GameState, Tile, TileDef } from '../engine/types';
-import { record, weightsFor } from '../stats';
-
-const ME = 0;
+import type { Action, Deck, GameEvent, GameState, Tile, TileDef } from '../engine/types';
+import { record } from '../stats';
 
 interface Props {
   deck: Deck;
-  cfg: GameConfig;
+  game: GameState;
+  /** 操作を 1 つ適用する（通信対戦では送信もする） */
+  apply: (a: Action) => void;
+  /** 自分の席 */
+  me: number;
   showGroups: boolean;
+  /** CPU の席を自分が動かすか */
+  drive: boolean;
+  /** 通信対戦: 操作待ちがこの時間続いたら、代わりに時間切れの一手を打つ */
+  idleMs?: number;
+  /** 次の局へ進める・再戦を始められるか（通信対戦ではホストだけ） */
+  canAdvance: boolean;
+  title?: string;
   onExit: () => void;
   onRestart: () => void;
 }
@@ -66,9 +75,8 @@ function describe(e: GameEvent, names: string[]): string | null {
   }
 }
 
-export function Game({ deck, cfg, showGroups, onExit, onRestart }: Props) {
-  const weights = useMemo(() => weightsFor(deck), [deck]);
-  const [game, setGame] = useState(() => createGame(deck, cfg, Date.now() % 2147483647, weights));
+export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive, idleMs, canAdvance, title, onExit, onRestart }: Props) {
+  const cfg = game.cfg;
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
@@ -79,19 +87,42 @@ export function Game({ deck, cfg, showGroups, onExit, onRestart }: Props) {
   const me = game.players[ME];
   const pending = pendingPlayer(game);
   const apply = (a: Action) => {
-    const next = step(game, a, deck, weights);
-    const text = next.events.map((e) => describe(e, names)).filter(Boolean);
-    if (text.length > 0) setNotice(text[text.length - 1]!);
     setSelected(null);
-    setGame(next);
+    applyAction(a);
   };
+  const prevPhase = useRef(game.phase);
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+
+  useEffect(() => {
+    const text = game.events.map((e) => describe(e, names)).filter(Boolean);
+    if (text.length > 0) setNotice(text[text.length - 1]!);
+    // 再戦が始まったら、間違えた牌の一覧を空にする
+    if (prevPhase.current === 'gameEnd' && game.phase !== 'gameEnd') setMissed([]);
+    prevPhase.current = game.phase;
+  }, [game]);
 
   // CPU の手番を進める。自分の解答の結果を見せている間は止める。
   useEffect(() => {
-    if (feedback || pending === null || !cfg.players[pending].isCpu) return;
-    const id = setTimeout(() => apply(cpuAction(game)), game.phase === 'quiz' ? 250 : 550);
+    if (!drive || feedback || pending === null || !cfg.players[pending].isCpu) return;
+    const id = setTimeout(() => applyRef.current(cpuAction(game)), game.phase === 'quiz' ? 250 : 550);
     return () => clearTimeout(id);
-  });
+  }, [game, feedback, drive]);
+
+  // 通信対戦: 操作待ちが長く続いたら、誰かが代わりに進める（同時に送っても、先に届いた 1 つだけが通る）
+  useEffect(() => {
+    if (!idleMs || game.phase === 'gameEnd') return;
+    let delay: number;
+    let act: () => Action;
+    if (pending === null) [delay, act] = [idleMs * 2 + ME * 1500, () => ({ type: 'next' })];
+    else if (cfg.players[pending].isCpu) [delay, act] = [8000 + ME * 2000, () => cpuAction(game)];
+    else [delay, act] = [idleMs + (pending === ME ? 0 : 4000 + ME * 1500), () => timeoutAction(game)];
+    const id = setTimeout(() => {
+      if (pending === ME) setFeedback(null);
+      applyRef.current(act());
+    }, delay);
+    return () => clearTimeout(id);
+  }, [game, idleMs]);
 
   // 正解の表示は自動で閉じる
   useEffect(() => {
@@ -140,12 +171,13 @@ export function Game({ deck, cfg, showGroups, onExit, onRestart }: Props) {
       <header>
         <button onClick={onExit}>← やめる</button>
         <span>
+          {title && `${title}　`}
           {deck.name}　第 {game.round + 1}/{cfg.rounds} 局　山 {game.wall.length}
         </span>
       </header>
 
       <div className="opponents">
-        {game.players.map((p, i) =>
+        {game.players.map((_, k) => (ME + 1 + k) % game.players.length).map((i) => [i, game.players[i]] as const).map(([i, p]) =>
           i === ME ? null : (
             <div key={i} className={`opp ${pending === i ? 'active' : ''}`}>
               <div className="who">
@@ -168,6 +200,7 @@ export function Game({ deck, cfg, showGroups, onExit, onRestart }: Props) {
           <b>{names[ME]}</b>
           {game.dealer === ME && <i className="dealer">親</i>}
           <span>{me.score}</span>
+          {idleMs && pending === ME && !feedback && <i key={`${game.round}.${game.wall.length}.${game.phase}.${game.claims.length}.${me.hand.length}`} className="timer" style={{ animationDuration: `${idleMs}ms` }} />}
           {tenpai && <span className="tenpai">聴牌{waitLabels.length > 0 && `　待ち: ${waitLabels.join('・')}`}</span>}
         </div>
         <div className="river">{me.discards.slice(-10).map((t) => view(t, { small: true }))}</div>
@@ -297,9 +330,13 @@ export function Game({ deck, cfg, showGroups, onExit, onRestart }: Props) {
             {game.players.map((p, i) => (
               <Review key={i} name={names[i]} ids={[...p.melds.flat(), ...p.hand]} tiles={tiles} families={families} />
             ))}
-            <button className="go" onClick={() => apply({ type: 'next' })}>
-              {game.round + 1 >= cfg.rounds ? '結果を見る' : '次の局へ'}
-            </button>
+            {canAdvance ? (
+              <button className="go" onClick={() => apply({ type: 'next' })}>
+                {game.round + 1 >= cfg.rounds ? '結果を見る' : '次の局へ'}
+              </button>
+            ) : (
+              <p className="dim">ホストが次へ進めるのを待っています</p>
+            )}
           </div>
         </div>
       )}
@@ -331,9 +368,13 @@ export function Game({ deck, cfg, showGroups, onExit, onRestart }: Props) {
                 </ul>
               </>
             )}
-            <button className="go" onClick={onRestart}>
-              もう一度
-            </button>
+            {canAdvance ? (
+              <button className="go" onClick={onRestart}>
+                もう一度
+              </button>
+            ) : (
+              <p className="dim">ホストが再戦を始めると、次の対局に入ります</p>
+            )}
             <button onClick={onExit}>ホームへ</button>
           </div>
         </div>

@@ -133,3 +133,14 @@ describe('balance', () => {
     expect(wins / N).toBeGreaterThan(0.6);
   });
 });
+
+describe('通信用の変換', () => {
+  it('pack → JSON → unpack で同じ状態に戻る', async () => {
+    const { pack, unpack } = await import('../online/serialize');
+    for (const deck of Object.values(decks)) {
+      let s = createGame(deck, cfg(3), 42);
+      for (let i = 0; i < 30 && s.phase !== 'roundEnd'; i++) s = step(s, cpuAction(s, seeded(i)), deck);
+      expect(unpack(JSON.parse(JSON.stringify(pack(s))), deck)).toEqual(s);
+    }
+  });
+});

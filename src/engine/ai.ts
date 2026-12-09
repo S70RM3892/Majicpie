@@ -36,3 +36,12 @@ export function cpuAction(s: GameState, random: () => number = Math.random): Act
   const best = bestDiscards(s, player);
   return { type: 'discard', player, tile: best[Math.floor(random() * best.length)] };
 }
+
+/** 時間切れのときに代わりに打つ一手: 問題は誤答、鳴きは見送り、手番は和了できれば和了、できなければツモ切り。 */
+export function timeoutAction(s: GameState): Action {
+  const player = pendingPlayer(s)!;
+  if (s.phase === 'quiz') return { type: 'answer', player, choice: (s.quiz!.correct + 1) % s.quiz!.choices.length };
+  if (s.phase === 'claim') return { type: 'pass', player };
+  if (canTsumo(s, player)) return { type: 'tsumo', player };
+  return { type: 'discard', player, tile: s.drawn ?? bestDiscards(s, player)[0] };
+}

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { decks, type DeckKey } from './data/decks';
-import type { GameConfig } from './engine/types';
-import { weakItems } from './stats';
+import { createGame, step } from './engine/game';
+import type { Deck, GameConfig } from './engine/types';
+import { weakItems, weightsFor } from './stats';
 import { Game } from './ui/Game';
+import { Online } from './ui/Online';
 
 interface Settings {
   deck: DeckKey;
@@ -36,9 +38,17 @@ function Choice<T>({ value, options, onChange }: { value: T; options: [T, string
   );
 }
 
+/** 端末 1 台で CPU と打つ対局 */
+function LocalGame({ deck, cfg, showGroups, onExit, onRestart }: { deck: Deck; cfg: GameConfig; showGroups: boolean; onExit: () => void; onRestart: () => void }) {
+  const weights = useMemo(() => weightsFor(deck), [deck]);
+  const [game, setGame] = useState(() => createGame(deck, cfg, Date.now() % 2147483647, weights));
+  return <Game deck={deck} game={game} apply={(a) => setGame((g) => step(g, a, deck, weights))} me={0} showGroups={showGroups} drive canAdvance onExit={onExit} onRestart={onRestart} />;
+}
+
 export function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [playing, setPlaying] = useState(0);
+  const [online, setOnline] = useState(false);
   const set = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
@@ -51,6 +61,8 @@ export function App() {
   const deck = decks[settings.deck];
   const weak = useMemo(() => weakItems(deck), [deck, playing]);
 
+  const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill };
+  if (online) return <Online config={roomConfig} showGroups={settings.showGroups} onExit={() => setOnline(false)} />;
   if (playing > 0) {
     const cfg: GameConfig = {
       melds: settings.melds,
@@ -60,7 +72,7 @@ export function App() {
         ...['CPU 南', 'CPU 西', 'CPU 北'].map((name) => ({ name, isCpu: true, skill: settings.skill })),
       ],
     };
-    return <Game key={playing} deck={deck} cfg={cfg} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
+    return <LocalGame key={playing} deck={deck} cfg={cfg} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
   }
 
   return (
@@ -121,7 +133,10 @@ export function App() {
           onChange={(v) => set({ showGroups: v })}
         />
         <button className="start" onClick={() => setPlaying(1)}>
-          対局開始
+          CPU と対局
+        </button>
+        <button className="start alt" onClick={() => setOnline(true)}>
+          友達とオンライン対戦
         </button>
       </section>
 
