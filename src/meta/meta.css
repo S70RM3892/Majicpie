@@ -18,6 +18,10 @@
 /* コイン */
 .m-coin { display: inline-block; width: 1em; height: 1em; margin-right: 0.25em; vertical-align: -0.15em; border-radius: 50%; background: var(--yellow); box-shadow: inset 0 0 0 0.13em #d9a516, inset 0 -0.2em 0 0.13em #c79a12; }
 
+/* 定着スタンプ: 赤い丸の判子にしるし */
+.m-stamp { position: relative; display: inline-block; flex: none; width: 1em; height: 1em; margin-right: 0.25em; vertical-align: -0.15em; border-radius: 50%; background: var(--coral); box-shadow: inset 0 -0.12em 0 #a93a2e; }
+.m-stamp > i { position: absolute; left: 0.28em; top: 0.26em; width: 0.44em; height: 0.24em; border: solid #fff; border-width: 0 0 0.11em 0.11em; transform: rotate(-45deg); }
+
 /* ── 上部の小さな表示 ─────────────── */
 .m-coinbar { width: max-content; display: inline-flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px; border-radius: 999px; color: #fff; background: var(--ink); box-shadow: 0 4px 0 #121829, 0 7px 0 #00000026; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .m-lv { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; line-height: 1; color: var(--ink); background: var(--yellow); box-shadow: inset 0 -3px 0 #c79a12; }
@@ -229,6 +233,59 @@
 .m-odds td { padding: 6px 8px 6px 0; border-top: 2px solid var(--paper2); font-weight: 800; }
 .m-odds .rules { padding-left: 1.2em; font-size: 13px; line-height: 1.5; }
 
+/* ── ごほうび（第 3 版） ─────────── */
+.gacha .m-gachaBody { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); align-items: start; }
+.gacha .m-machine { justify-content: flex-start; gap: 10px; min-height: 0; }
+.m-secTitle { margin: 0; align-self: flex-start; font-size: 18px; color: #fff; }
+.gacha .m-pad { margin-top: 6px; }
+.m-chestN { position: absolute; right: -14px; top: -4px; min-width: 40px; height: 40px; padding: 0 8px; display: grid; place-items: center; border-radius: 999px; font-weight: 800; font-size: 22px; color: var(--ink); background: var(--yellow); box-shadow: 0 4px 0 #c79a12; animation: mBump 1.2s ease-in-out infinite; }
+.gacha .m-machine .m-pity { width: 100%; color: #fff; }
+.gacha .m-machine .m-pity b { color: var(--yellow); }
+.gacha .m-machine .m-pity > i { background: #3b4570; }
+.gacha .m-machine .m-pity > i > i { background: var(--teal); }
+.gacha .m-machine .m-pull { width: 100%; }
+.gacha .m-machine .m-own { margin: 0; font-size: 12px; line-height: 1.5; opacity: 0.85; }
+.gacha .m-panel { justify-content: flex-start; min-width: 0; }
+.m-stampInfo { display: flex; align-items: center; gap: 14px; }
+.m-stampInfo p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink2); }
+.m-stampInfo p b { color: var(--ink); }
+.m-stampBig { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 28px 14px; border-radius: 22px; color: var(--ink); background: var(--paper); box-shadow: 0 8px 0 var(--coral), 0 14px 0 #00000040; }
+.m-stampBig .m-stamp { font-size: 64px; margin: 0; }
+.m-stampBig b { font-size: 48px; line-height: 1; font-variant-numeric: tabular-nums; }
+.m-stampBig small { font-weight: 800; font-size: 13px; color: var(--ink2); }
+.m-stampBig.small { flex: none; flex-direction: row; gap: 8px; padding: 6px 16px; border-radius: 16px; background: #fff; box-shadow: 0 5px 0 var(--edge); }
+.m-stampBig.small .m-stamp { font-size: 28px; }
+.m-stampBig.small b { font-size: 30px; }
+.m-chestOut { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; justify-content: center; }
+.m-badge { margin-left: 4px; padding: 0 7px; border-radius: 999px; font-style: normal; font-size: 12px; color: #fff; background: var(--coral); }
+.m-sub button { font-size: 12px; padding: 2px 12px; }
+.m-shop, .m-goals { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.m-shopItems { max-height: calc(100dvh - 400px); min-height: 220px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.m-item.have { opacity: 0.7; }
+.m-itemName small { color: var(--ink2); font-size: 10px; }
+.m-itemCond { display: flex; align-items: center; justify-content: center; min-height: 18px; padding: 0 4px; font-size: 11px; font-weight: 800; color: var(--ink2); }
+.m-itemCond .m-prog { flex: 1; height: 8px; margin: 0; }
+.m-item.can { background: #fff; box-shadow: 0 4px 0 var(--coral); color: var(--ink); }
+.m-item.can .m-itemCond { color: var(--coral); }
+.m-buy { display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 4px 10px; font-size: 13px; color: #fff; background: var(--coral); box-shadow: 0 4px 0 #a93a2e; white-space: nowrap; }
+.m-buy:disabled { color: var(--ink2); background: var(--paper2); box-shadow: 0 4px 0 var(--edge); }
+.m-buy:disabled .m-stamp { background: #b9b2a2; box-shadow: none; }
+.m-empty { grid-column: 1 / -1; margin: 10px 4px; font-size: 13px; color: var(--ink2); }
+.m-goalList { list-style: none; margin: 0; padding: 4px 4px 10px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 400px); min-height: 220px; overflow-y: auto; }
+.m-goalList li { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 8px; border-radius: 16px; background: #fff; box-shadow: 0 4px 0 var(--rc2); }
+.m-goalList li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.m-goalList .m-prev { flex: none; width: 96px; height: 60px; border-radius: 10px; }
+.m-goalHead { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.m-goalHead b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-goalHead small { font-size: 11px; color: var(--ink2); white-space: nowrap; }
+.m-goalText { font-size: 12px; color: var(--ink2); }
+.m-goalList .m-prog { margin: 0; height: 10px; }
+.m-goalList .m-prog i { background: var(--rc); }
+.m-goalList li.can { background: var(--ink); box-shadow: 0 4px 0 #121829; animation: mHop 0.7s ease-in-out infinite alternate; }
+.m-goalList li.can b, .m-goalList li.can .m-goalText { color: #fff; }
+.m-goalList li.have { opacity: 0.6; }
+.m-detail .m-prog { margin-top: 4px; }
+
 /* ── 着せ替え ─────────────────── */
 .m-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .m-tabs button { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 16px; }
@@ -329,6 +386,15 @@
   .m-bigLv { width: 64px; height: 64px; font-size: 28px; }
   .m-stats b { font-size: 15px; }
   .m-stats div { padding: 4px 8px; }
+  .gacha .m-machine .m-own, .m-stampInfo p, .gacha .m-pad { display: none; }
+  .m-shopItems, .m-goalList { max-height: calc(100dvh - 190px); min-height: 0; }
+  .m-goalList .m-prev { width: 70px; height: 44px; }
+  .m-stampBig { padding: 10px 20px 8px; }
+  .m-stampBig .m-stamp { font-size: 40px; }
+  .m-stampBig b { font-size: 34px; }
+  .m-stampBig.small { padding: 2px 12px; }
+  .m-stampBig.small .m-stamp { font-size: 20px; }
+  .m-stampBig.small b { font-size: 22px; }
 }
 @media (max-width: 700px) {
   .m-gachaBody, .m-lockerBody, .m-recTop { grid-template-columns: 1fr; }
@@ -337,6 +403,7 @@
 
 /* 動きを減らす */
 @media (prefers-reduced-motion: reduce) {
-  .m-pod, .m-rays, .m-stage, .m-stage::before, .m-opened, .m-card, .m-new, .m-coins, .m-toast, .m-scene * { animation: none !important; }
+  .m-pod, .m-rays, .m-stage, .m-stage::before, .m-opened, .m-card, .m-new, .m-coins, .m-toast, .m-scene *, .m-goalList li, .m-chestN { animation: none !important; }
 }
+.m-calm .m-goalList li.can, .m-calm .m-chestN,
 .m-calm .m-pod, .m-calm .m-rays, .m-calm.m-stage, .m-calm.m-stage::before, .m-calm .m-card, .m-calm .m-opened { animation: none !important; }

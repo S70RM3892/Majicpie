@@ -4,12 +4,21 @@ import { famCounts, handDistance, waits } from './hand';
 import type { Action, CpuStyle, GameState } from './types';
 import { evaluate, hasRealYaku } from './yaku';
 
-/** ロマン型が見逃す安い和了の上限 */
-const ROMAN_CHEAP = 7000;
-/** ロマン型が見逃す確率 */
-const ROMAN_SKIP = 0.5;
-/** ロマン型が一色を狙う、手の中の一番多い色の割合 */
-const ROMAN_INK = 0.5;
+/**
+ * ロマン型の調整（面子の数ごと）。面子が少ないと手が早くそろうので見逃しを増やし、
+ * 面子が多いと手が遠いので見逃しを減らす。
+ * cheap: これ未満の和了は見逃すことがある / skip: 山が半分以上あるときに見逃す確率 /
+ * lateSkip: 山が半分を切ってから見逃す確率 / ink: 一色を狙い始める、一番多い色の割合 / inkW: 狙いの色の牌を残す強さ / pon: 鳴く確率の倍率
+ */
+export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number }> = {
+  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1 },
+  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1 },
+  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1 },
+};
+
+function roman(s: GameState): (typeof ROMAN_BY_MELDS)[number] {
+  return ROMAN_BY_MELDS[s.cfg.melds] ?? ROMAN_BY_MELDS[3];
+}
 /** ザコ型の正答率の倍率 */
 const ZAKO_SKILL = 0.75;
 
@@ -61,7 +70,7 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
   for (const t of p.hand) faces.set(tiles[t].def.face, (faces.get(tiles[t].def.face) ?? 0) + 1);
   const { ink, share } = targetInk(s, player);
   // ロマン: 狙いの色（一色）の牌を残す。色がそろっていないうちは弱めに寄せる
-  const inkWeight = style === 'roman' ? (share >= ROMAN_INK ? 1.5 : 0.05) : 0.05;
+  const inkWeight = style === 'roman' ? (share >= roman(s).ink ? roman(s).inkW : 0.05) : 0.05;
   const doraWeight = style === 'roman' ? 0.5 : 0.1;
   let best = Infinity;
   let out: number[] = [];
@@ -92,8 +101,11 @@ function wantsRiichi(s: GameState, style: CpuStyle, random: () => number): boole
 
 /** ロマン型は安い和了を見逃すことがある */
 function skipsCheapWin(s: GameState, player: number, tile: number, type: 'tsumo' | 'ron', random: () => number): boolean {
-  if (styleOf(s, player) !== 'roman' || !early(s)) return false;
-  return winPreview(s, player, tile, type).total < ROMAN_CHEAP && random() < ROMAN_SKIP;
+  if (styleOf(s, player) !== 'roman') return false;
+  const r = roman(s);
+  const prob = early(s) ? r.skip : r.lateSkip;
+  if (prob <= 0) return false;
+  return winPreview(s, player, tile, type).total < r.cheap && random() < prob;
 }
 
 function wantsPon(s: GameState, player: number, style: CpuStyle, random: () => number): boolean {
@@ -118,8 +130,9 @@ function wantsPon(s: GameState, player: number, style: CpuStyle, random: () => n
   // ロマン: 門前を崩すのは一色に向かう色の牌だけ（それ以外は鳴かない）
   if (style === 'roman') {
     const t = targetInk(s, player);
-    if (t.share < ROMAN_INK) return after < before && random() < 0.4;
-    return after < before && emblemOf(fam).ink === t.ink && random() < 0.7;
+    const r = roman(s);
+    if (t.share < r.ink) return after < before && random() < 0.4 * r.pon;
+    return after < before && emblemOf(fam).ink === t.ink && random() < 0.7 * r.pon;
   }
   // ガチ: 門前で聴牌が近いならリーチを狙って鳴かない
   if (p.melds.length === 0 && before <= 2) return false;

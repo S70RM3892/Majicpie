@@ -120,7 +120,24 @@
 }
 
 /* 背の低い画面（スマホ横）: 問いを左、選択肢を右に並べて 1 画面に収める */
+/* 綴りを打つ: 意味を大きく、入力欄は指でも押しやすい高さ */
+.dtype { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 14px 0 10px; }
+.dtype .bigtile { font-size: 22px; color: var(--ink); max-width: 560px; }
+.dtype .bigtile.long, .dtype .bigtile.xlong { font-size: 17px; }
+.dtype .hint { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 1px; color: var(--ink2); white-space: pre-wrap; text-align: center; }
+.dtype .field { display: flex; gap: 10px; width: min(560px, 100%); padding: 6px; border-radius: 16px; background: var(--paper2); box-shadow: 0 5px 0 var(--edge); }
+.dtype input { flex: 1; min-width: 0; height: 56px; padding: 0 16px; border: 0; border-radius: 12px; font: inherit; font-size: 24px; font-weight: 800; color: var(--ink); background: #fff; outline: none; }
+.dtype input:focus { box-shadow: inset 0 0 0 3px var(--teal); }
+.dtype .dgo { margin: 0; flex: none; padding: 0 26px; }
+.dtype .field.right { background: var(--green); box-shadow: 0 5px 0 #2f7d4a; }
+.dtype .field.bad { background: var(--coral); box-shadow: 0 5px 0 #a93a2e; }
+.dtype .field.near { background: var(--yellow); box-shadow: 0 5px 0 #b98a12; }
+.dtype .near { margin: 0; padding: 4px 16px 5px; border-radius: 999px; font-weight: 800; color: var(--ink); background: var(--yellow); box-shadow: 0 3px 0 #b98a12; }
+
 @media (max-height: 500px) {
+  .dtype { gap: 6px; margin: 6px 0 4px; }
+  .dtype .hint { font-size: 16px; }
+  .dtype input { height: 46px; font-size: 20px; }
   .home.drill { padding: 8px 12px 14px; gap: 8px; }
   .drill .logo { padding-left: 92px; font-size: 24px; text-shadow: 0 3px 0 var(--ink); }
   .home .dsetup { display: grid; grid-template-columns: 1.5fr 1fr; grid-template-areas: 'a b' 'c b' 'c d'; gap: 0 18px; align-items: start; padding: 2px 16px 14px; }

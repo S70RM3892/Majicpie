@@ -225,7 +225,8 @@ describe('同期（exportStudy / importStudy）', () => {
     expect(progressOf([]).typedOk).toBe(999);
     // 別の日の誤答は今日に入れない
     expect(todayMisses(id)).toEqual([]);
-    // 自分の書き出しを読み込んでも変わらない
+    // 自分の書き出しを読み込んでも変わらない（最高段階 m が補われるだけ）
+    importStudy(exportStudy());
     const dump = exportStudy();
     importStudy(dump);
     expect(exportStudy()).toBe(dump);
