@@ -20,7 +20,7 @@ const D = {
   oya: d('親', 500, 0, '親で和了る'),
   renchan: d('連荘', 1000, 0, '前の局に続けて和了る'),
   twin: d('双子', 500, 0, '雀頭が同じ牌 2 枚'),
-  twinMeld: d('双子面子', 500, 0, '面子の中に同じ牌が 2 枚ある'),
+  twinMeld: d('双子面子', 1000, 0, '同じ牌 2 枚を含む面子が 2 つ以上'),
   sanshoku: d('三色', 500, 0, '朱・緑・紺の刻印の組がそろう（面子と雀頭で）'),
   sanmon: d('三紋', 500, 0, '丸・竹・菱の刻印の組がそろう（面子と雀頭で）'),
   dousuu: d('同数', 500, 0, '全部の組の刻印の個数が同じ'),
@@ -60,7 +60,7 @@ const D = {
   renhou: d('人和', 48000, 3, '最初のツモより前にロンする'),
   dokusen: d('独占', 48000, 3, '1 つの組の 8 枚を全部使って和了る'),
   kanzen: d('完全暗記', 64000, 3, '面子 3 つ以上で、一色・リーチ・全問正解を重ねる'),
-  monshou: d('紋章', 48000, 3, '一色と同紋を重ねる（全部同じ刻印の系統）'),
+  monshou: d('紋章', 48000, 3, '2 つ以上の組で、一色と同紋を重ねる'),
   nizoku: d('二族', 48000, 3, '面子 3 つ以上で、全部の牌が 2 つの組だけ'),
   kiwami: d('博識の極み', 48000, 3, '連続正解 50 問以上で和了る'),
 } satisfies Record<string, Def>;
@@ -149,7 +149,7 @@ function arrangements(hand: number[], tiles: Tile[]): Group[][] | null {
       const melds = p.filter((g) => g.length === 3);
       const pairTwin = pair && hasTwin(p[p.length - 1], tiles) ? 1 : 0;
       const twinMelds = melds.filter((g) => hasTwin(g, tiles)).length;
-      const t = pairTwin * 2 + (twinMelds > 0 ? 1 : 0);
+      const t = pairTwin + twinMelds;
       const sp = (melds.length - twinMelds) * 2 + pairTwin;
       if (t > vT) [vT, bestT] = [t, p];
       if (sp > vS) [vS, bestS] = [sp, p];
@@ -217,7 +217,7 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   if (type === 'ron' && p.turns === 0 && closed) add(D.renhou);
   if ([...famCount.values()].some((c) => c >= 8)) add(D.dokusen);
   if (s.cfg.melds >= 3 && inks.size === 1 && riichi && p.misses === 0) add(D.kanzen);
-  else if (inks.size === 1 && shapes.size === 1) add(D.monshou);
+  else if (inks.size === 1 && shapes.size === 1 && famCount.size >= 2) add(D.monshou);
   if (s.cfg.melds >= 3 && famCount.size <= 2) add(D.nizoku);
   if (streak >= 50) add(D.kiwami);
   if (out.length > 0) return out;
@@ -251,8 +251,9 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   // 形
   const pairG = groups.find((g) => g.pair)!;
   if (hasTwin(pairG.tiles, tiles)) add(D.twin);
-  if (melds.some((g) => hasTwin(g.tiles, tiles))) add(D.twinMeld);
-  else add(D.sansan);
+  const twinMelds = melds.filter((g) => hasTwin(g.tiles, tiles)).length;
+  if (twinMelds >= 2) add(D.twinMeld);
+  else if (twinMelds === 0) add(D.sansan);
   const perFam = new Map<number, number>();
   for (const g of melds) perFam.set(g.fam, (perFam.get(g.fam) ?? 0) + 1);
   if ([...perFam.values()].some((c) => c >= 2)) add(D.nijuu);

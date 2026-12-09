@@ -598,7 +598,9 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
         設定
       </button>
       {gear && <PrefsPanel onClose={() => setGear(false)} />}
-      <Combo n={combo} />
+      <div className="comboSlot">
+        <Combo n={combo} />
+      </div>
       {banner && <Banner key={banner.key} kind={banner.kind} text={banner.text} sub={banner.sub} />}
 
       <div className="rotate">

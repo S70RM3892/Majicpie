@@ -190,7 +190,7 @@ function table(melds: number, hand: Spec[], over: { open?: Spec[][]; player?: Pa
   const s = createGame(decks.english, cfg(melds), 1);
   const tiles: Tile[] = [];
   const mk = ([fam, face, def]: Spec): number => {
-    tiles.push({ id: tiles.length, fam, def: { face, kind: '名', answer: face, lv: 'B1', ...def } });
+    tiles.push({ id: tiles.length, fam, def: { face, kind: tiles.length % 2 ? '名' : '副', answer: face, lv: 'B1', ...def } });
     return tiles.length - 1;
   };
   const ids = hand.map(mk);
@@ -394,24 +394,23 @@ describe('役', () => {
 });
 
 describe('1 役しばり', () => {
-  // 鳴いて誤答ありのロン、刻印もそろわない: 和了だけ
-  const plain = (): GameState => {
-    // 組 0,1 は色 0、組 9 も色 0 だが 9 は個数 2 → 同数なし。形 0,1,0 → 三紋なし。一色を避けるため組 3（色 1）
-    const s = table(2, [...meld(0, 'a'), [3, 'x'], [3, 'y']], { open: [[[1, 'o1'], [1, 'o1'], [1, 'o2']]] });
+  // 鳴いていて誤答あり、刻印もそろわない手（組 4・0・9: 形 2 種・色 2 種・個数 2 種）。同じ牌を含む面子は 1 つだけ
+  const plain = (shibari?: boolean): GameState => {
+    const s = table(2, [...meld(0), [9, 'x'], [9, 'y']], { open: [[[4, 'o'], [4, 'o'], [4, 'o2']]], state: { cfg: { ...cfg(2), shibari } } });
     s.players[0].hand = s.players[0].hand.slice(0, 4);
-    s.players.forEach((p, i) => (p.score = i === 0 ? 30000 : 25000));
     s.lastDiscard = { player: 2, tile: 4 };
     return s;
   };
 
   it('役が「和了」だけなら和了れない（しばりなしなら和了れる）', () => {
     const s = plain();
-    const y = evaluate(s, 0, 'ron', 4);
-    expect(names(y)[0]).toBe('和了');
-    // 双子面子（o1 が 2 枚）があるので、それを外して確かめる
-    const only = y.filter((x) => x.name === '和了');
-    expect(hasRealYaku(only)).toBe(false);
-    expect(hasRealYaku(y)).toBe(names(y).length > 1);
+    expect(names(evaluate(s, 0, 'ron', 4))).toEqual(['和了']);
+    expect(winPreview(s, 0, 4, 'ron')).toEqual({ ok: false, yaku: [{ ...YAKU[0] }], total: 1000 });
+    expect(winPreview(plain(false), 0, 4, 'ron').ok).toBe(true);
+    // ツモなら「ツモ」が付く
+    const t = plain();
+    t.players[0].hand.push(4);
+    expect(hasRealYaku(evaluate(t, 0, 'tsumo', 4))).toBe(true);
   });
 
   it('winPreview は和了形でなければ ok=false、しばりを反映する', () => {

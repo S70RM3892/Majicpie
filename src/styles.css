@@ -561,3 +561,6 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
 .tileBtn.rank:active { box-shadow: 0 2px 0 #c79a12; }
 .tileBtn.gear { background: var(--ink); box-shadow: 0 6px 0 #121829; }
 .tileBtn.gear:active { box-shadow: 0 2px 0 #121829; }
+
+.comboSlot { position: fixed; right: 10px; top: 40px; z-index: 29; pointer-events: none; }
+@media (max-height: 500px) { .comboSlot { top: 32px; transform: scale(0.7); transform-origin: 100% 0; } }

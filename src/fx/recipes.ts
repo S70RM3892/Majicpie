@@ -209,15 +209,15 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       break;
     case 'correct': {
       sfxN = num(opts.text);
-      burst(x, y, n(20 * (0.6 + 0.4 * pw), L, 4), { speed: [260, 560], size: [5, 10], life: [0.5, 0.85], colors: [fxc[1], fxc[2], P.paper, P.green], angle: -Math.PI / 2, spread: 2.2 });
-      ring(x, y, fxc[1], 70, 0.35, 9);
+      burst(x, y, n(20 * (0.6 + 0.4 * pw), L, 4), { speed: [260, 560], size: [5, 10], life: [0.5, 0.85], colors: [fxc[2], P.paper, fxc[0], P.green], angle: -Math.PI / 2, spread: 2.2 });
+      ring(x, y, P.paper, 70, 0.35, 9);
       vibrate(15);
       break;
     }
     case 'combo': {
       const c = Math.max(2, num(text) || 2);
       sfxN = c;
-      const cols = c >= 20 ? [P.purple, P.yellow, P.coral, P.paper] : c >= 10 ? [P.coral, P.yellow, P.paper] : c >= 5 ? [P.orange, P.yellow, P.paper] : [fxc[1], fxc[2], P.paper];
+      const cols = c >= 20 ? [P.purple, P.yellow, P.coral, P.paper] : c >= 10 ? [P.coral, P.yellow, P.paper] : c >= 5 ? [P.orange, P.yellow, P.paper] : [fxc[2], P.paper, fxc[0]];
       burst(x, y, n(Math.min(100, 20 + c * 4), L, 5), { speed: [300, 600 + c * 12], size: [4, 8 + Math.min(c, 20) * 0.2], life: [0.6, 1.1], colors: cols, angle: -Math.PI / 2, spread: 2.6, shapes: [Shape.Star, Shape.Diamond, Shape.Tri] });
       ring(x, y, cols[0], 80 + Math.min(c, 30) * 4, 0.4, 12);
       if (c >= 10) ring(x, y, cols[1], 130 + c * 3, 0.55, 8, 0.08);
@@ -248,8 +248,8 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       vibrate([20, 40, 60]);
       break;
     case 'tenpai':
-      burst(x, y, n(40, L, 6), { speed: [160, 420], size: [4, 8], life: [0.7, 1.2], colors: [P.teal, P.yellow, P.paper], g: -120, drag: 2.4, shapes: [Shape.Star, Shape.Diamond] });
-      ring(x, y, P.teal, 140, 0.45, 10);
+      burst(x, y, n(40, L, 6), { speed: [160, 420], size: [4, 8], life: [0.7, 1.2], colors: [P.yellow, P.paper, P.teal], g: -120, drag: 2.4, shapes: [Shape.Star, Shape.Diamond] });
+      ring(x, y, P.paper, 140, 0.45, 10);
       vibrate([15, 30, 15]);
       break;
     case 'win':
