@@ -5,13 +5,15 @@ import type { Deck, GameConfig } from './engine/types';
 import { artToAvatar, fileToArt, loadProfile, saveProfile, type Profile } from './profile';
 import { YAKU } from './engine/yaku';
 import { FxLayer } from './fx';
-import { applySkins, CoinBar, Gacha, Locker, MetaToasts, Records, reward } from './meta';
+import { applySkins, CoinBar, Gacha, Locker, MetaToasts, Records, reward, setProgressSource } from './meta';
+import { clearDojo, DOJO_URL, dojoWeights, syncDojo, useDojo } from './dojo';
+import { countGame, gamesToday, playBlock } from './sleep';
 import { cpuStyleOf } from './online/rooms';
 import { usePrefs } from './settings';
-import { Drill, dueCount } from './study';
+import { Drill, dueCount, progress, todayMisses } from './study';
 import { PrefsPanel } from './ui/PrefsPanel';
 import { Ranking } from './ui/Ranking';
-import { weakItems, weightsFor } from './stats';
+import { weakFaces, weakItems, weightsFor } from './stats';
 import { Avatar } from './ui/Avatar';
 import { Backdrop } from './ui/Backdrop';
 import { Cutin, Game } from './ui/Game';
@@ -57,7 +59,12 @@ function Choice<T>({ value, options, onChange }: { value: T; options: [T, string
 
 /** 端末 1 台で CPU と打つ対局 */
 function LocalGame({ deck, cfg, avatar, art, showGroups, onExit, onRestart }: { deck: Deck; cfg: GameConfig; avatar: string | null; art: string | null; showGroups: boolean; onExit: () => void; onRestart: () => void }) {
-  const weights = useMemo(() => weightsFor(deck), [deck]);
+  // 出やすい組: この端末で間違えた牌の組と、単語道場で期限が来ている・忘れやすい語の組
+  const weights = useMemo(() => {
+    const mine = weightsFor(deck);
+    const dojo = dojoWeights(deck);
+    return (id: string) => mine(id) * dojo(id);
+  }, [deck]);
   const [game, setGame] = useState(() => createGame(deck, cfg, Date.now() % 2147483647, weights));
   return <Game deck={deck} game={game} apply={(a) => setGame((g) => step(g, a, deck, weights))} me={0} avatars={[avatar, null, null, null]} arts={[art, null, null, null]} showGroups={showGroups} drive canAdvance onExit={onExit} onRestart={onRestart} />;
 }
@@ -65,6 +72,8 @@ function LocalGame({ deck, cfg, avatar, art, showGroups, onExit, onRestart }: { 
 /** 全画面に重ねる層（演出・お知らせ）を足した一番外側 */
 export function App() {
   useEffect(() => {
+    // スキンの解放条件は、覚え具合の集計から決まる
+    setProgressSource(progress);
     applySkins();
     // 毎日の最初の起動でログインのごほうび（同じ日の 2 回目以降は何も起きない）
     reward({ t: 'daily' });
@@ -78,7 +87,7 @@ export function App() {
   );
 }
 
-type Page = 'home' | 'book' | 'drill' | 'gacha' | 'locker' | 'records' | 'rank';
+type Page = 'home' | 'book' | 'drill' | 'missDrill' | 'gacha' | 'locker' | 'records' | 'rank';
 
 function Screens() {
   const [settings, setSettings] = useState(loadSettings);
@@ -124,6 +133,24 @@ function Screens() {
       .catch((e: Error) => setProfileError(e.message));
   }, [account?.id]);
 
+  // 単語道場の記録を読む（同じアカウント）。道場での復習と定着もスタンプになる。
+  const dojo = useDojo();
+  useEffect(() => {
+    if (account === null) return clearDojo();
+    if (!account) return;
+    syncDojo(account.id).then((d) => {
+      if (d && d.uid === account.id) reward({ t: 'dojo', reviewCorrect: d.reviewCorrect, firm: d.firm });
+    });
+  }, [account?.id, page]);
+  /** 夜と 1 日の上限で、新しい対局を止める */
+  const [block, setBlock] = useState<ReturnType<typeof playBlock>>(null);
+  const tryPlay = (go: () => void) => {
+    const b = playBlock();
+    if (b) return setBlock(b);
+    countGame();
+    go();
+  };
+
   // 画面全体に効く設定は <html> のクラスで切り替える
   const prefs = usePrefs();
   useEffect(() => {
@@ -165,10 +192,12 @@ function Screens() {
   const deck = decks[settings.deck];
   const weak = useMemo(() => weakItems(deck), [deck, playing, page]);
   const due = useMemo(() => dueCount(deck.id), [deck, playing, page]);
+  const misses = useMemo(() => todayMisses(deck.id), [deck, playing, page]);
 
   const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill, cpuStyle: settings.cpuStyle, shibari: settings.shibari };
   if (page === 'book') return <Textbook deckKey={settings.deck} melds={settings.melds} yaku={YAKU} onExit={home} />;
   if (page === 'drill') return <Drill deckKey={settings.deck} onExit={home} />;
+  if (page === 'missDrill') return <Drill deckKey={settings.deck} faces={misses} title="今日まちがえた牌の特訓" onExit={home} />;
   if (page === 'gacha') return <Gacha onExit={home} />;
   if (page === 'locker') return <Locker onExit={home} />;
   if (page === 'records') return <Records onExit={home} />;
@@ -180,11 +209,11 @@ function Screens() {
       rounds: settings.rounds,
       shibari: settings.shibari,
       players: [
-        { name: profile.name.trim() || 'あなた', isCpu: false, skill: 1 },
+        { name: profile.name.trim() || 'あなた', isCpu: false, skill: 1, weak: [...weakFaces(deck.id)].slice(0, 60) },
         ...['CPU 南', 'CPU 西', 'CPU 北'].map((name, k) => ({ name: `${name}（${STYLE_NAME[cpuStyleOf(settings.cpuStyle, k)]}）`, isCpu: true, skill: settings.skill, style: cpuStyleOf(settings.cpuStyle, k) })),
       ],
     };
-    return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} art={profile.art ?? null} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
+    return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} art={profile.art ?? null} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => tryPlay(() => setPlaying(playing + 1))} />;
   }
 
   return (
@@ -202,7 +231,7 @@ function Screens() {
       {account === null && (
         <div className="login">
           <AuthForm onDone={setAccount} />
-          <p className="dim">ログインすると、友達との通信対戦とランキングが使える。CPU との対局と特訓は、ログインなしでも遊べる。</p>
+          <p className="dim">ログインすると、友達との通信対戦とランキングが使え、単語道場の復習がここのスタンプになる。CPU との対局と特訓は、ログインなしでも遊べる。</p>
         </div>
       )}
       {account && (
@@ -210,6 +239,47 @@ function Screens() {
           <b>{account.name}</b> でログイン中
           <button onClick={() => signOut().then(() => setAccount(null))}>ログアウト</button>
         </p>
+      )}
+      {account && (
+        <section className="dojoCard">
+          <h2>単語道場</h2>
+          {dojo.uid === account.id && dojo.seen > 0 ? (
+            <p>
+              期限の来ている語 <b>{dojo.due}</b>・定着した語 <b>{dojo.firm}</b>・今日の解答 <b>{dojo.today}</b>
+              <br />
+              <small>期限の来ている語と忘れやすい語は、英単語の対局で出やすくなる。道場での復習の正答と定着もスタンプになる。</small>
+            </p>
+          ) : (
+            <p>
+              <small>同じアカウントで単語道場を使うと、復習がここのスタンプになり、道場で期限の来た語が対局に出やすくなる。</small>
+            </p>
+          )}
+          <a className="dojoLink" href={DOJO_URL} target="_blank" rel="noreferrer">
+            単語道場を開く
+          </a>
+        </section>
+      )}
+      {block && (
+        <div className="overlay" onClick={() => setBlock(null)}>
+          <div className="modal sleepStop" onClick={(e) => e.stopPropagation()}>
+            <h2>{block.title}</h2>
+            <p>{block.text}</p>
+            {block.kind === 'limit' && (
+              <button
+                className="go"
+                onClick={() => {
+                  setBlock(null);
+                  setPage(misses.length ? 'missDrill' : 'drill');
+                }}
+              >
+                特訓する
+              </button>
+            )}
+            <button className="pass" onClick={() => setBlock(null)}>
+              閉じる
+            </button>
+          </div>
+        </div>
       )}
       <section className="me">
         <div className={`artBox ${profile.art ? '' : 'empty'}`} onClick={pickFocus}>
@@ -328,7 +398,7 @@ function Screens() {
           ]}
           onChange={(v) => set({ showGroups: v })}
         />
-        <button className="start" onClick={() => setPlaying(1)}>
+        <button className="start" onClick={() => tryPlay(() => setPlaying(1))}>
           CPU と対局
         </button>
         <button
@@ -336,6 +406,8 @@ function Screens() {
           onClick={() => {
             // 名前と絵を変えていたら、対戦相手に見えるようサーバーへ送ってから入る
             if (account) pushProfile(account.id, { name: profile.name.trim() || account.name, avatar: profile.avatar, art: profile.art ?? null }).catch(() => undefined);
+            const b = playBlock();
+            if (b) return setBlock(b);
             setOnline(true);
           }}
         >
@@ -350,6 +422,12 @@ function Screens() {
             <b>特訓</b>
             <small>{due > 0 ? `今日の復習 ${due} 枚` : '短時間で覚える'}</small>
           </button>
+          {misses.length > 0 && (
+            <button className="tileBtn drill" onClick={() => setPage('missDrill')}>
+              <b>今日の誤答</b>
+              <small>{misses.length} 枚をやり直す</small>
+            </button>
+          )}
           <button className="tileBtn book" onClick={() => setPage('book')}>
             <b>教科書</b>
             <small>勝ち方・役・組の一覧</small>
@@ -358,8 +436,8 @@ function Screens() {
         <h2>ごほうび</h2>
         <div className="menu">
           <button className="tileBtn gacha" onClick={() => setPage('gacha')}>
-            <b>ガチャ</b>
-            <small>スキンを引く</small>
+            <b>ごほうび</b>
+            <small>箱・交換所・条件つき</small>
           </button>
           <button className="tileBtn locker" onClick={() => setPage('locker')}>
             <b>着せ替え</b>
@@ -392,7 +470,8 @@ function Screens() {
           <li>聴牌したらリーチできる（ポンしていないとき）。1000 点を場に出し、手を変えられなくなる代わりに、役が付く。</li>
           <li>役は {YAKU.length} 種類。刻印の色や形をそろえる、同じ組を集める、正解を続ける、などで点が大きく伸びる。一覧は教科書にある。</li>
           <li>1 役しばり: 「和了」と「ドラ」以外の役が 1 つ無いと和了れない（設定で外せる）。</li>
-          <li>正解・和了・特訓でコインがたまり、ガチャでスキンが手に入る。</li>
+          <li>スキンは「定着スタンプ」でだけ開く。スタンプは、期限の来た牌を思い出せて段階が上がったときにだけ増える（勝ち負けやログインでは増えない）。</li>
+          <li>対局は 1 日 {prefs.dailyGames > 0 ? `${prefs.dailyGames} 局まで` : '何局でも'}（今日 {gamesToday()} 局）。23 時からは始められない。どちらも便利設定で変えられる。</li>
           <li>間違えた牌を含む組は、次の対局から出やすくなる。</li>
         </ul>
       </section>

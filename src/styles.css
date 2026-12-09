@@ -586,3 +586,14 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
 .passRow { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
 .passRow input { margin-bottom: 0 !important; flex: 1; min-width: 0; }
 .passRow .passToggle { flex: none; padding: 0 14px; white-space: nowrap; }
+
+/* 終局: 今日まちがえた牌の特訓と、単語道場への道 */
+.afterGame { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin: 10px 0; }
+.dojoLink { display: block; text-align: center; padding: 10px 14px; border-radius: 12px; background: var(--paper2); color: var(--ink); font-weight: 800; text-decoration: none; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18); }
+
+/* ホーム: 単語道場の状況、対局を止める知らせ */
+.dojoCard p { margin: 0 0 10px; line-height: 1.6; }
+.dojoCard b { font-size: 20px; margin: 0 6px 0 2px; }
+.dojoCard small { opacity: 0.8; }
+.sleepStop h2 { font-size: 26px; }
+.sleepStop p { line-height: 1.7; }

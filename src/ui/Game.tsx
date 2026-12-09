@@ -9,7 +9,8 @@ import type { Action, Deck, GameEvent, GameState, RoundResult, Tile, TileDef } f
 import { Banner, Combo, fx, YakuReveal } from '../fx';
 import { reward } from '../meta';
 import { usePrefs } from '../settings';
-import { record } from '../stats';
+import { answerCard, Drill, todayMisses } from '../study';
+import { DOJO_URL } from '../dojo';
 import { Avatar } from './Avatar';
 import { PrefsPanel } from './PrefsPanel';
 import { Textbook } from './Textbook';
@@ -35,6 +36,8 @@ interface Props {
   arts?: (string | null)[];
   onExit: () => void;
   onRestart: () => void;
+  /** 観戦: 見るだけで、操作も記録もしない */
+  spectate?: boolean;
 }
 
 interface Feedback {
@@ -201,7 +204,7 @@ export function Cutin({ result, name, art, avatar, cpu, onDone }: { result: Roun
   );
 }
 
-export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive, idleMs, canAdvance, title, avatars, arts, onExit, onRestart }: Props) {
+export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive, idleMs, canAdvance, title, avatars, arts, onExit, onRestart, spectate }: Props) {
   const cfg = game.cfg;
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -213,6 +216,9 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   /** リーチの宣言牌を選んでいる最中 */
   const [reaching, setReaching] = useState(false);
   const [book, setBook] = useState(false);
+  /** 今日まちがえた牌の特訓を、対局の画面の上で開く */
+  const [missDrill, setMissDrill] = useState(false);
+  const deckKey = (Object.keys(decks) as DeckKey[]).find((k) => decks[k] === deck) ?? (Object.keys(decks) as DeckKey[]).find((k) => decks[k].id === deck.id) ?? 'english';
   const [gear, setGear] = useState(false);
   const prefs = usePrefs();
   /** 連続正解（この端末の表示用） */
@@ -228,6 +234,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     setSelected(null);
     setPeek(null);
     setReaching(false);
+    if (spectate) return;
     applyAction(a);
   };
   const prevPhase = useRef(game.phase);
@@ -300,12 +307,13 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     return () => clearTimeout(id);
   }, [banner]);
 
-  const quiz = game.phase === 'quiz' && game.quiz!.player === ME && !feedback ? game.quiz! : null;
+  const quiz = !spectate && game.phase === 'quiz' && game.quiz!.player === ME && !feedback ? game.quiz! : null;
   const answer = (choice: number) => {
     const q = game.quiz!;
     const tile = tiles[q.tile];
     const ok = choice === q.correct;
-    record(deck.id, tile.def.face, ok);
+    // 覚え具合の記録（期限の来た牌か新しい牌に正解すると段階が上がり、スタンプの元になる）
+    answerCard(deck.id, tile.def.face, ok, 'game');
     const streak = ok ? combo + 1 : 0;
     setCombo(streak);
     fx(ok ? (streak >= 3 ? 'combo' : 'correct') : 'wrong', { text: String(streak), power: Math.min(1, 0.4 + streak / 20) });
@@ -410,7 +418,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   // 局と対局の終わりに、ごほうびを 1 回だけ渡す
   const roundKey = game.phase === 'roundEnd' ? `${game.round}:${game.result!.type}:${game.result!.winner}:${game.result!.winTile}` : null;
   useEffect(() => {
-    if (!roundKey) return;
+    if (!roundKey || spectate) return;
     const r = game.result!;
     const won = r.winner === ME;
     const tier = (r as { tier?: number }).tier ?? 0;
@@ -419,7 +427,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   }, [roundKey]);
   const ended = game.phase === 'gameEnd';
   useEffect(() => {
-    if (!ended) return;
+    if (!ended || spectate) return;
     const rank = game.players.filter((p) => p.score > me.score).length + 1;
     reward({ t: 'game', rank, players: game.players.length, online: !!idleMs });
     if (rank === 1) fx('bigwin');
@@ -623,7 +631,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       </button>
       {book && (
         <div className="bookLayer">
-          <Textbook deckKey={(Object.keys(decks) as DeckKey[]).find((k) => decks[k].id === deck.id) ?? 'english'} melds={cfg.melds} onExit={() => setBook(false)} />
+          <Textbook deckKey={deckKey} melds={cfg.melds} onExit={() => setBook(false)} />
         </div>
       )}
 
@@ -742,7 +750,13 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
         </div>
       )}
 
-      {ranking && (
+      {missDrill && (
+        <div className="bookLayer">
+          <Drill deckKey={deckKey} faces={todayMisses(deck.id)} title="今日まちがえた牌の特訓" onExit={() => setMissDrill(false)} />
+        </div>
+      )}
+
+      {ranking && !missDrill && (
         <div className="overlay">
           <div className="modal result">
             <h2>終局</h2>
@@ -757,6 +771,18 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
               ))}
             </ul>
             {review}
+            {!spectate && todayMisses(deck.id).length > 0 && (
+              <div className="afterGame">
+                <button className="go alt" onClick={() => setMissDrill(true)}>
+                  今日まちがえた {todayMisses(deck.id).length} 枚を特訓（約 3 分）
+                </button>
+                {deck.typed && (
+                  <a className="dojoLink" href={DOJO_URL} target="_blank" rel="noreferrer">
+                    単語道場で復習する
+                  </a>
+                )}
+              </div>
+            )}
             {canAdvance ? (
               <button className="go" onClick={onRestart}>
                 もう一度

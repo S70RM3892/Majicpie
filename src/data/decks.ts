@@ -4,7 +4,7 @@ import englishData from './english.json';
 
 const englishFamilies = englishData.families as FamilyDef[];
 
-export const english: Deck = { id: 'english', name: '英単語', prompt: 'この語の意味は？', families: englishFamilies };
+export const english: Deck = { id: 'english', name: '英単語', prompt: 'この語の意味は？', families: englishFamilies, typed: true };
 
 const HARD = new Set(['B2', 'C1', 'C2']);
 const hardFamilies = englishFamilies
@@ -16,6 +16,7 @@ export const englishHard: Deck = {
   id: 'english',
   name: '英単語（B2 以上）',
   prompt: english.prompt,
+  typed: true,
   families: hardFamilies.map((f) => ({ ...f, related: (f.related ?? []).filter((r) => hardIds.has(r)) })),
 };
 

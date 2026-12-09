@@ -8,12 +8,13 @@ import { evaluate, hasRealYaku } from './yaku';
  * ロマン型の調整（面子の数ごと）。面子が少ないと手が早くそろうので見逃しを増やし、
  * 面子が多いと手が遠いので見逃しを減らす。
  * cheap: これ未満の和了は見逃すことがある / skip: 山が半分以上あるときに見逃す確率 /
- * lateSkip: 山が半分を切ってから見逃す確率 / ink: 一色を狙い始める、一番多い色の割合 / inkW: 狙いの色の牌を残す強さ / pon: 鳴く確率の倍率
+ * lateSkip: 山が半分を切ってから見逃す確率 / ink: 一色を狙い始める、一番多い色の割合 / inkW: 狙いの色の牌を残す強さ / pon: 鳴く確率の倍率 /
+ * attrs: 狙う性質（色=一色、形=同紋、種類=品詞一色）。手の中で一番そろっているものを狙う
  */
-export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number }> = {
-  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1 },
-  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1 },
-  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1 },
+export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number; attrs: Attr[] }> = {
+  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, attrs: ['ink'] },
+  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, attrs: ['ink'] },
+  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, attrs: ['ink'] },
 };
 
 function roman(s: GameState): (typeof ROMAN_BY_MELDS)[number] {
@@ -33,14 +34,49 @@ function early(s: GameState): boolean {
   return s.wall.length > s.players.length * turnLimit(s.cfg.melds) * 0.5;
 }
 
-/** 手牌と副露で一番多い刻印の色 */
-function targetInk(s: GameState, player: number): { ink: number; share: number } {
+export type Attr = 'ink' | 'shape' | 'kind';
+
+interface Target {
+  /** この牌が狙いの性質を持つか */
+  match: (tile: number) => boolean;
+  /** 手牌と副露のうち狙いに合う牌の割合 */
+  share: number;
+}
+
+const attrOf = (s: GameState, tile: number, attr: Attr): string | number =>
+  attr === 'kind' ? s.ctx.tiles[tile].def.kind : emblemOf(s.ctx.tiles[tile].fam)[attr];
+
+/** 手牌と副露で一番多い性質（既定は刻印の色） */
+function target(s: GameState, player: number, attr: Attr = 'ink'): Target {
   const p = s.players[player];
   const all = [...p.hand, ...p.melds.flat()];
-  const n = [0, 0, 0];
-  for (const t of all) n[emblemOf(s.ctx.tiles[t].fam).ink]++;
-  const ink = n.indexOf(Math.max(...n));
-  return { ink, share: n[ink] / all.length };
+  const n = new Map<string | number, number>();
+  for (const t of all) n.set(attrOf(s, t, attr), (n.get(attrOf(s, t, attr)) ?? 0) + 1);
+  // 同数なら小さい値（色の番号順。元の「一番多い色」と同じ選び方）
+  let best: string | number = attr === 'kind' ? '' : 0;
+  let max = -1;
+  for (const [k, c] of [...n].sort((a, b) => (a[0] < b[0] ? -1 : 1))) if (c > max) [best, max] = [k, c];
+  return { match: (t) => attrOf(s, t, attr) === best, share: max / all.length };
+}
+
+/** 局の牌のほとんどが同じ種類なら品詞一色にならない（yaku.ts と同じ 0.6） */
+function kindUsable(s: GameState, kind: string): boolean {
+  return s.ctx.tiles.filter((t) => t.def.kind === kind).length / s.ctx.tiles.length < 0.6;
+}
+
+/** ロマン型の狙い: 候補の性質のうち、手の中で一番そろっているもの */
+function romanTarget(s: GameState, player: number): Target {
+  let best: Target | null = null;
+  for (const attr of roman(s).attrs) {
+    const t = target(s, player, attr);
+    if (attr === 'kind') {
+      const p = s.players[player];
+      const sample = [...p.hand, ...p.melds.flat()].find(t.match);
+      if (sample === undefined || !kindUsable(s, s.ctx.tiles[sample].def.kind)) continue;
+    }
+    if (!best || t.share > best.share) best = t;
+  }
+  return best ?? target(s, player);
 }
 
 /** 聴牌の手 rest で、ロンでも役が付く待ちがあるか（1 役しばり用） */
@@ -68,7 +104,7 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
   if (style === 'zako' || (style === 'roman' && !early(s))) return pick(bestDiscards(s, player), random);
   const faces = new Map<string, number>();
   for (const t of p.hand) faces.set(tiles[t].def.face, (faces.get(tiles[t].def.face) ?? 0) + 1);
-  const { ink, share } = targetInk(s, player);
+  const { match, share } = style === 'roman' ? romanTarget(s, player) : target(s, player);
   // ロマン: 狙いの色（一色）の牌を残す。色がそろっていないうちは弱めに寄せる
   const inkWeight = style === 'roman' ? (share >= roman(s).ink ? roman(s).inkW : 0.05) : 0.05;
   const doraWeight = style === 'roman' ? 0.5 : 0.1;
@@ -83,7 +119,7 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
     );
     // ガチ: しばりで役が無い聴牌（ツモ以外で和了れない）を避ける
     if (style === 'gachi' && v === 1 && s.cfg.shibari !== false && !isCoop(s) && !ronHasYaku(s, player, p.hand.filter((x) => x !== t))) v += 0.5;
-    if (emblemOf(fam).ink === ink) v += inkWeight;
+    if (match(t)) v += inkWeight;
     if (fam === s.dora) v += doraWeight;
     if ((faces.get(tiles[t].def.face) ?? 0) >= 2) v += 0.02;
     if (v < best - 1e-9) [best, out] = [v, [t]];
@@ -129,10 +165,10 @@ function wantsPon(s: GameState, player: number, style: CpuStyle, random: () => n
   if (style === 'zako') return after <= before ? random() < 0.9 : random() < 0.1;
   // ロマン: 門前を崩すのは一色に向かう色の牌だけ（それ以外は鳴かない）
   if (style === 'roman') {
-    const t = targetInk(s, player);
+    const t = romanTarget(s, player);
     const r = roman(s);
     if (t.share < r.ink) return after < before && random() < 0.4 * r.pon;
-    return after < before && emblemOf(fam).ink === t.ink && random() < 0.7 * r.pon;
+    return after < before && t.match(tile) && random() < 0.7 * r.pon;
   }
   // ガチ: 門前で聴牌が近いならリーチを狙って鳴かない
   if (p.melds.length === 0 && before <= 2) return false;

@@ -236,7 +236,7 @@
 /* ── ごほうび（第 3 版） ─────────── */
 .gacha .m-gachaBody { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr); align-items: start; }
 .gacha .m-machine { justify-content: flex-start; gap: 10px; min-height: 0; }
-.m-secTitle { margin: 0; align-self: flex-start; font-size: 18px; color: #fff; }
+.gacha .m-machine .m-secTitle { margin: 0; align-self: flex-start; font-size: 18px; color: #fff; }
 .gacha .m-pad { margin-top: 6px; }
 .m-chestN { position: absolute; right: -14px; top: -4px; min-width: 40px; height: 40px; padding: 0 8px; display: grid; place-items: center; border-radius: 999px; font-weight: 800; font-size: 22px; color: var(--ink); background: var(--yellow); box-shadow: 0 4px 0 #c79a12; animation: mBump 1.2s ease-in-out infinite; }
 .gacha .m-machine .m-pity { width: 100%; color: #fff; }
@@ -260,7 +260,7 @@
 .m-badge { margin-left: 4px; padding: 0 7px; border-radius: 999px; font-style: normal; font-size: 12px; color: #fff; background: var(--coral); }
 .m-sub button { font-size: 12px; padding: 2px 12px; }
 .m-shop, .m-goals { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.m-shopItems { max-height: calc(100dvh - 400px); min-height: 220px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.m-items.m-shopItems { max-height: calc(100dvh - 400px); min-height: 220px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
 .m-item.have { opacity: 0.7; }
 .m-itemName small { color: var(--ink2); font-size: 10px; }
 .m-itemCond { display: flex; align-items: center; justify-content: center; min-height: 18px; padding: 0 4px; font-size: 11px; font-weight: 800; color: var(--ink2); }
@@ -281,7 +281,9 @@
 .m-goalText { font-size: 12px; color: var(--ink2); }
 .m-goalList .m-prog { margin: 0; height: 10px; }
 .m-goalList .m-prog i { background: var(--rc); }
-.m-goalList li.can { background: var(--ink); box-shadow: 0 4px 0 #121829; animation: mHop 0.7s ease-in-out infinite alternate; }
+.m-goalList li.can { background: var(--ink); box-shadow: 0 4px 0 #121829, inset 8px 0 0 var(--coral); padding-left: 16px; }
+.m-goalList li.can .m-claim { animation: mBump 1s ease-in-out infinite; }
+.m-item .m-prog { background: #fff; }
 .m-goalList li.can b, .m-goalList li.can .m-goalText { color: #fff; }
 .m-goalList li.have { opacity: 0.6; }
 .m-detail .m-prog { margin-top: 4px; }
@@ -387,7 +389,7 @@
   .m-stats b { font-size: 15px; }
   .m-stats div { padding: 4px 8px; }
   .gacha .m-machine .m-own, .m-stampInfo p, .gacha .m-pad { display: none; }
-  .m-shopItems, .m-goalList { max-height: calc(100dvh - 190px); min-height: 0; }
+  .m-items.m-shopItems, .m-goalList { max-height: calc(100dvh - 190px); min-height: 0; }
   .m-goalList .m-prev { width: 70px; height: 44px; }
   .m-stampBig { padding: 10px 20px 8px; }
   .m-stampBig .m-stamp { font-size: 40px; }
@@ -403,7 +405,7 @@
 
 /* 動きを減らす */
 @media (prefers-reduced-motion: reduce) {
-  .m-pod, .m-rays, .m-stage, .m-stage::before, .m-opened, .m-card, .m-new, .m-coins, .m-toast, .m-scene *, .m-goalList li, .m-chestN { animation: none !important; }
+  .m-pod, .m-rays, .m-stage, .m-stage::before, .m-opened, .m-card, .m-new, .m-coins, .m-toast, .m-scene *, .m-claim, .m-chestN { animation: none !important; }
 }
-.m-calm .m-goalList li.can, .m-calm .m-chestN,
+.m-calm .m-goalList li.can .m-claim, .m-calm .m-chestN,
 .m-calm .m-pod, .m-calm .m-rays, .m-calm.m-stage, .m-calm.m-stage::before, .m-calm .m-card, .m-calm .m-opened { animation: none !important; }
