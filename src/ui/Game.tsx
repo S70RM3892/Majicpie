@@ -4,6 +4,7 @@ import { canTsumo, pendingPlayer, playerDistance } from '../engine/game';
 import { waits } from '../engine/hand';
 import type { Action, Deck, GameEvent, GameState, Tile, TileDef } from '../engine/types';
 import { record } from '../stats';
+import { Avatar } from './Avatar';
 
 interface Props {
   deck: Deck;
@@ -20,6 +21,8 @@ interface Props {
   /** 次の局へ進める・再戦を始められるか（通信対戦ではホストだけ） */
   canAdvance: boolean;
   title?: string;
+  /** 席ごとのアイコン画像（無ければ頭文字） */
+  avatars?: (string | null)[];
   onExit: () => void;
   onRestart: () => void;
 }
@@ -75,7 +78,7 @@ function describe(e: GameEvent, names: string[]): string | null {
   }
 }
 
-export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive, idleMs, canAdvance, title, onExit, onRestart }: Props) {
+export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive, idleMs, canAdvance, title, avatars, onExit, onRestart }: Props) {
   const cfg = game.cfg;
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -163,90 +166,155 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     <TileView key={t} tile={tiles[t]} families={families} showGroup={showGroups} selected={selected === t} {...opts} />
   );
 
-  const result = game.phase === 'roundEnd' && !feedback ? game.result! : null;
+  const resultReady = game.phase === 'roundEnd' && !feedback ? game.result! : null;
   const ranking = game.phase === 'gameEnd' ? game.players.map((p, i) => ({ name: names[i], score: p.score })).sort((a, b) => b.score - a.score) : null;
+
+  // 勝った人のアイコンを大きく見せてから、結果を出す
+  const winKey = game.phase === 'roundEnd' && game.result!.winner !== undefined ? `${game.round}:${game.result!.winner}:${game.result!.winTile}` : null;
+  const [cutinDone, setCutinDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!winKey) return;
+    const id = setTimeout(() => setCutinDone(winKey), 2300);
+    return () => clearTimeout(id);
+  }, [winKey]);
+  const cutin = winKey !== null && cutinDone !== winKey && !feedback ? game.result! : null;
+  const result = cutin ? null : resultReady;
+
+  const seat = (i: number, pos: string) => {
+    const p = game.players[i];
+    return (
+      <div className={`seat ${pos} ${pending === i ? 'active' : ''}`}>
+        <Avatar src={avatars?.[i]} name={names[i]} cpu={cfg.players[i].isCpu} />
+        <div className="meta">
+          <b>{names[i]}</b>
+          <span>
+            {game.dealer === i && <i className="dealer">親</i>}
+            {p.score}
+          </span>
+        </div>
+        <div className="backs">
+          {p.hand.map((t) => (
+            <i key={t} />
+          ))}
+        </div>
+        {pos === 'top' && melds(i)}
+      </div>
+    );
+  };
+  // 相手の副露。上の人は席の横、左右の人は机の上（捨て牌の手前）に置く。
+  const melds = (i: number) =>
+    game.players[i].melds.length > 0 && (
+      <div className="melds">
+        {game.players[i].melds.map((m, k) => (
+          <span key={k} className="meld">
+            {m.map((t) => view(t, { small: true }))}
+          </span>
+        ))}
+      </div>
+    );
+  const river = (i: number, pos: string, max: number) => (
+    <div className={`river ${pos}`}>
+      {(pos === 'left' || pos === 'right') && melds(i)}
+      {game.players[i].discards.slice(-max).map((t) => view(t, { small: true, marked: game.lastDiscard?.tile === t && game.phase === 'claim' }))}
+    </div>
+  );
+  const at = (k: number) => (ME + k) % game.players.length;
 
   return (
     <div className="table">
-      <header>
-        <button onClick={onExit}>← やめる</button>
-        <span>
-          {title && `${title}　`}
-          {deck.name}　第 {game.round + 1}/{cfg.rounds} 局　山 {game.wall.length}
-        </span>
-      </header>
+      <button className="quit" onClick={onExit}>
+        ← やめる
+      </button>
+      {seat(at(2), 'top')}
+      {seat(at(3), 'left')}
+      {seat(at(1), 'right')}
 
-      <div className="opponents">
-        {game.players.map((_, k) => (ME + 1 + k) % game.players.length).map((i) => [i, game.players[i]] as const).map(([i, p]) =>
-          i === ME ? null : (
-            <div key={i} className={`opp ${pending === i ? 'active' : ''}`}>
-              <div className="who">
-                <b>{names[i]}</b>
-                {game.dealer === i && <i className="dealer">親</i>}
-                <span>{p.score}</span>
-                <span className="dim">手牌 {p.hand.length}</span>
-              </div>
-              {p.melds.length > 0 && <div className="melds">{p.melds.map((m, k) => <span key={k} className="meld">{m.map((t) => view(t, { small: true }))}</span>)}</div>}
-              <div className="river">{p.discards.slice(-8).map((t) => view(t, { small: true, marked: game.lastDiscard?.tile === t && game.phase === 'claim' }))}</div>
-            </div>
-          ),
-        )}
+      <div className="felt">
+        {river(at(2), 'top', 8)}
+        {river(at(3), 'left', 6)}
+        <div className="center">
+          <span className="dim">
+            {title && `${title}　`}
+            {deck.name}　第 {game.round + 1}/{cfg.rounds} 局
+          </span>
+          <b>山 {game.wall.length}</b>
+          <span className="notice">{notice}</span>
+        </div>
+        {river(at(1), 'right', 6)}
+        {river(ME, 'bottom', 8)}
       </div>
 
-      <div className="notice">{notice}</div>
-
-      <div className="mine">
-        <div className="who">
-          <b>{names[ME]}</b>
-          {game.dealer === ME && <i className="dealer">親</i>}
-          <span>{me.score}</span>
-          {idleMs && pending === ME && !feedback && <i key={`${game.round}.${game.wall.length}.${game.phase}.${game.claims.length}.${me.hand.length}`} className="timer" style={{ animationDuration: `${idleMs}ms` }} />}
-          {tenpai && <span className="tenpai">聴牌{waitLabels.length > 0 && `　待ち: ${waitLabels.join('・')}`}</span>}
-        </div>
-        <div className="river">{me.discards.slice(-10).map((t) => view(t, { small: true }))}</div>
-
-        <div className="info">
-          {sel ? (
-            <>
-              <b>{sel.def.face}</b>　{sel.def.answer}
-              {showGroups && <span className="dim">　［{families[sel.fam].label}］</span>}
-              {myAct && <span className="dim">　もう一度押すと捨てる</span>}
-            </>
-          ) : myAct ? (
-            '捨てる牌を選ぶ'
-          ) : myClaim ? (
-            `${names[game.lastDiscard!.player]} の捨て牌「${tiles[game.lastDiscard!.tile].def.face}」`
-          ) : (
-            ' '
-          )}
-        </div>
-
-        <div className="actions">
-          {myAct && canTsumo(game, ME) && (
-            <button className="go" onClick={() => apply({ type: 'tsumo', player: ME })}>
-              ツモ
-            </button>
-          )}
-          {myClaim && (
-            <>
-              <button className="go" onClick={() => apply({ type: 'claim', player: ME })}>
-                {myClaim.type === 'ron' ? 'ロン' : 'ポン'}
-              </button>
-              <button onClick={() => apply({ type: 'pass', player: ME })}>パス</button>
-            </>
-          )}
-        </div>
-
-        <div className="hand">
-          {me.melds.map((m, k) => (
-            <span key={k} className="meld">
-              {m.map((t) => view(t, { small: true }))}
+      <div className={`mine ${pending === ME ? 'active' : ''}`}>
+        <div className="seat me">
+          <Avatar src={avatars?.[ME]} name={names[ME]} />
+          <div className="meta">
+            <b>{names[ME]}</b>
+            <span>
+              {game.dealer === ME && <i className="dealer">親</i>}
+              {me.score}
             </span>
-          ))}
-          {hand.map((t) => view(t, { onClick: () => tapTile(t) }))}
-          {drawn !== null && <span className="drawn">{view(drawn, { onClick: () => tapTile(drawn) })}</span>}
+          </div>
+        </div>
+        <div className="desk">
+          {idleMs && pending === ME && !feedback && <i key={`${game.round}.${game.wall.length}.${game.phase}.${game.claims.length}.${me.hand.length}`} className="timer" style={{ animationDuration: `${idleMs}ms` }} />}
+          <div className="bar">
+            <div className="info">
+              {tenpai && <span className="tenpai">聴牌{waitLabels.length > 0 && `（待ち: ${waitLabels.join('・')}）`}　</span>}
+              {sel ? (
+                <>
+                  <b>{sel.def.face}</b>　{sel.def.answer}
+                  {showGroups && <span className="dim">　［{families[sel.fam].label}］</span>}
+                  {myAct && <span className="dim">　もう一度押すと捨てる</span>}
+                </>
+              ) : myAct ? (
+                '捨てる牌を選ぶ'
+              ) : myClaim ? (
+                `${names[game.lastDiscard!.player]} の捨て牌「${tiles[game.lastDiscard!.tile].def.face}」`
+              ) : (
+                '\u00a0'
+              )}
+            </div>
+            <div className="actions">
+              {myAct && canTsumo(game, ME) && (
+                <button className="go" onClick={() => apply({ type: 'tsumo', player: ME })}>
+                  ツモ
+                </button>
+              )}
+              {myClaim && (
+                <>
+                  <button className="go" onClick={() => apply({ type: 'claim', player: ME })}>
+                    {myClaim.type === 'ron' ? 'ロン' : 'ポン'}
+                  </button>
+                  <button onClick={() => apply({ type: 'pass', player: ME })}>パス</button>
+                </>
+              )}
+            </div>
+          </div>
+          <div className="hand">
+            {me.melds.map((m, k) => (
+              <span key={k} className="meld">
+                {m.map((t) => view(t, { small: true }))}
+              </span>
+            ))}
+            {hand.map((t) => view(t, { onClick: () => tapTile(t) }))}
+            {drawn !== null && <span className="drawn">{view(drawn, { onClick: () => tapTile(drawn) })}</span>}
+          </div>
         </div>
       </div>
+
+      <div className="rotate">画面を横向きにしてください</div>
+
+      {cutin && (
+        <div className="cutin" key={winKey} onClick={() => setCutinDone(winKey)}>
+          <div className="band">
+            <Avatar src={avatars?.[cutin.winner!]} name={names[cutin.winner!]} cpu={cfg.players[cutin.winner!].isCpu} className="big" />
+            <div className="shout">
+              <b>{cutin.type === 'tsumo' ? 'ツモ！' : 'ロン！'}</b>
+              <span>{names[cutin.winner!]}</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {quiz && (
         <div className="overlay">

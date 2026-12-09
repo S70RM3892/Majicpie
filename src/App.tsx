@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { decks, type DeckKey } from './data/decks';
 import { createGame, step } from './engine/game';
 import type { Deck, GameConfig } from './engine/types';
+import { fileToAvatar, loadProfile, saveProfile, type Profile } from './profile';
 import { weakItems, weightsFor } from './stats';
+import { Avatar } from './ui/Avatar';
 import { Game } from './ui/Game';
 import { Online } from './ui/Online';
 
@@ -39,16 +41,29 @@ function Choice<T>({ value, options, onChange }: { value: T; options: [T, string
 }
 
 /** 端末 1 台で CPU と打つ対局 */
-function LocalGame({ deck, cfg, showGroups, onExit, onRestart }: { deck: Deck; cfg: GameConfig; showGroups: boolean; onExit: () => void; onRestart: () => void }) {
+function LocalGame({ deck, cfg, avatar, showGroups, onExit, onRestart }: { deck: Deck; cfg: GameConfig; avatar: string | null; showGroups: boolean; onExit: () => void; onRestart: () => void }) {
   const weights = useMemo(() => weightsFor(deck), [deck]);
   const [game, setGame] = useState(() => createGame(deck, cfg, Date.now() % 2147483647, weights));
-  return <Game deck={deck} game={game} apply={(a) => setGame((g) => step(g, a, deck, weights))} me={0} showGroups={showGroups} drive canAdvance onExit={onExit} onRestart={onRestart} />;
+  return <Game deck={deck} game={game} apply={(a) => setGame((g) => step(g, a, deck, weights))} me={0} avatars={[avatar, null, null, null]} showGroups={showGroups} drive canAdvance onExit={onExit} onRestart={onRestart} />;
 }
 
 export function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [playing, setPlaying] = useState(0);
   const [online, setOnline] = useState(false);
+  const [profile, setProfileState] = useState<Profile>(() => loadProfile() ?? { name: '', avatar: null });
+  const [profileError, setProfileError] = useState('');
+  const setProfile = (p: Profile) => {
+    setProfileState(p);
+    saveProfile(p);
+  };
+  const pickAvatar = (file: File | undefined) => {
+    if (!file) return;
+    setProfileError('');
+    fileToAvatar(file)
+      .then((avatar) => setProfile({ ...profile, avatar }))
+      .catch((e: Error) => setProfileError(e.message));
+  };
   const set = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
@@ -68,11 +83,11 @@ export function App() {
       melds: settings.melds,
       rounds: settings.rounds,
       players: [
-        { name: 'あなた', isCpu: false, skill: 1 },
+        { name: profile.name.trim() || 'あなた', isCpu: false, skill: 1 },
         ...['CPU 南', 'CPU 西', 'CPU 北'].map((name) => ({ name, isCpu: true, skill: settings.skill })),
       ],
     };
-    return <LocalGame key={playing} deck={deck} cfg={cfg} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
+    return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
   }
 
   return (
@@ -80,6 +95,27 @@ export function App() {
       <h1>
         Majicpie <small>受験麻雀</small>
       </h1>
+      <section>
+        <div className="profile">
+          <Avatar src={profile.avatar} name={profile.name || 'あなた'} />
+          <div className="fields">
+            <input type="text" value={profile.name} maxLength={16} placeholder="名前（16 文字まで）" onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
+            <div>
+              <label className="file">
+                アイコン画像を選ぶ
+                <input type="file" accept="image/*" onChange={(e) => pickAvatar(e.target.files?.[0])} />
+              </label>
+              {profile.avatar && (
+                <button style={{ marginLeft: 8 }} onClick={() => setProfile({ ...profile, avatar: null })}>
+                  消す
+                </button>
+              )}
+            </div>
+            {profileError && <span className="dim">{profileError}</span>}
+          </div>
+        </div>
+      </section>
+
       <section>
         <h2>牌</h2>
         <Choice
@@ -147,6 +183,7 @@ export function App() {
           <li>{settings.deck === 'chemistry' ? '組は「同じ性質・同じ分類の物質」。' : '組は「同じ概念の語（同義語・派生語）」。'}</li>
           <li>ツモるたびに 4 択の問題が出る。間違えると、その牌はツモ切りになる。</li>
           <li>ポン・ロンも、その牌の問題に正解しないと成立しない。</li>
+          <li>対局は横画面で行う。和了すると、自分のアイコンのカットインが出る。</li>
           <li>役: 和了 1000 / ツモ 500 / 門前 1000 / 全問正解 500 / 速攻 500。</li>
           <li>間違えた牌を含む組は、次の対局から出やすくなる。</li>
         </ul>

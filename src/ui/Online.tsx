@@ -3,9 +3,11 @@ import { decks } from '../data/decks';
 import { createGame, step } from '../engine/game';
 import type { Action, GameConfig } from '../engine/types';
 import { nameProblem, passphraseProblem } from '../online/account';
-import { currentAccount, signIn, signOut, signUp, type Account } from '../online/client';
+import { currentAccount, fetchProfiles, pushProfile, signIn, signOut, signUp, type Account } from '../online/client';
 import { createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, watchRoom, type Member, type Room, type RoomConfig, type Seat } from '../online/rooms';
 import { pack, unpack } from '../online/serialize';
+import { loadProfile, saveProfile, type Profile } from '../profile';
+import { Avatar } from './Avatar';
 import { Game } from './Game';
 
 /** 自分の手番で考えられる時間 */
@@ -36,6 +38,29 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
       .catch(() => setAccount(null));
   }, []);
 
+  // ログインしたら、名前とアイコンをサーバーと合わせる。この端末で設定済みならそれを送り、未設定ならサーバーのものを使う。
+  const [displayName, setDisplayName] = useState('');
+  useEffect(() => {
+    if (!account) return;
+    const local = loadProfile();
+    if (local && (local.name.trim() || local.avatar)) {
+      const mine = { name: local.name.trim() || account.name, avatar: local.avatar };
+      setDisplayName(mine.name);
+      pushProfile(account.id, mine).catch((e) => setError(message(e)));
+    } else {
+      setDisplayName(account.name);
+      fetchProfiles([account.id])
+        .then((ps) => {
+          const p = ps[account.id];
+          if (!p) return pushProfile(account.id, { name: account.name, avatar: null });
+          saveProfile(p);
+          setDisplayName(p.name);
+        })
+        .catch((e) => setError(message(e)));
+    }
+  }, [account]);
+  const player = account && { ...account, name: displayName || account.name };
+
   const back = (
     <button className="start alt" onClick={onExit}>
       ← 戻る
@@ -53,7 +78,7 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
   if (room)
     return (
       <RoomView
-        account={account}
+        account={player!}
         initial={room}
         showGroups={showGroups}
         onExit={(why) => {
@@ -68,11 +93,11 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
       <section>
         <h2>アカウント</h2>
         <p>
-          <b>{account.name}</b> でログイン中
+          <b>{account.name}</b> でログイン中（表示名: {player!.name}）
         </p>
         <button onClick={() => signOut().then(() => setAccount(null))}>ログアウト</button>
       </section>
-      <EnterRoom account={account} config={config} onRoom={setRoom} />
+      <EnterRoom account={player!} config={config} onRoom={setRoom} />
       <p className="error">{error}</p>
       {back}
     </main>
@@ -145,6 +170,7 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
   const [room, setRoomState] = useState(initial);
   const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState('');
+  const [profiles, setProfiles] = useState<Record<string, Profile>>({});
   const roomRef = useRef(room);
   const sending = useRef(false);
   const setRoom = (r: Room) => {
@@ -173,6 +199,15 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
     const id = setInterval(load, 2000);
     return () => clearInterval(id);
   }, [room.code, room.status]);
+
+  // 参加者のアイコンを取りにいく（顔ぶれが変わったときだけ）
+  const uids = (room.status === 'lobby' ? members.map((m) => m.user_id) : room.seats.flatMap((s) => (s.uid ? [s.uid] : []))).sort().join(',');
+  useEffect(() => {
+    if (!uids) return;
+    fetchProfiles(uids.split(','))
+      .then(setProfiles)
+      .catch(() => {});
+  }, [uids]);
 
   /** 手元を先に書き換えてから送る。他の人に先を越されていたら、サーバーの状態に合わせ直す。 */
   const push = (patch: Parameters<typeof pushRoom>[1]) => {
@@ -234,6 +269,7 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
         idleMs={IDLE_MS}
         canAdvance={isHost}
         title={`部屋 ${room.code}`}
+        avatars={room.seats.map((s) => (s.uid ? profiles[s.uid]?.avatar ?? null : null))}
         onExit={exit}
         onRestart={() => push({ state: newGame(room.config, room.seats) })}
       />
@@ -256,9 +292,10 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
           {deck.name}・{room.config.melds} 面子・{room.config.rounds} 局
         </p>
         <h2>参加者（4 人に足りない席は CPU）</h2>
-        <ul>
+        <ul className="players">
           {members.map((m) => (
             <li key={m.user_id}>
+              <Avatar src={profiles[m.user_id]?.avatar} name={m.name} />
               {m.name}
               {m.user_id === room.host && '（ホスト）'}
             </li>

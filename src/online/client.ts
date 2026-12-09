@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import type { Profile } from '../profile';
 import { authErrorMessage, nameToEmail } from './account';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './config';
 
@@ -45,4 +46,19 @@ export async function signIn(name: string, passphrase: string): Promise<Account>
 
 export async function signOut(): Promise<void> {
   await getClient().auth.signOut();
+}
+
+/** 自分の表示名とアイコンをサーバーに置く（対戦相手に見せる） */
+export async function pushProfile(uid: string, p: Profile): Promise<void> {
+  const { error } = await getClient()
+    .from('mj_profiles')
+    .upsert({ user_id: uid, name: p.name.trim().slice(0, 16) || '名無し', avatar: p.avatar, updated_at: new Date().toISOString() });
+  if (error) throw new Error(`プロフィールの保存: ${error.message}`);
+}
+
+export async function fetchProfiles(uids: string[]): Promise<Record<string, Profile>> {
+  if (uids.length === 0) return {};
+  const { data, error } = await getClient().from('mj_profiles').select('user_id,name,avatar').in('user_id', uids);
+  if (error) throw new Error(`プロフィールの取得: ${error.message}`);
+  return Object.fromEntries(((data ?? []) as { user_id: string; name: string; avatar: string | null }[]).map((r) => [r.user_id, { name: r.name, avatar: r.avatar }]));
 }
