@@ -21,12 +21,25 @@ function lcg(seed: number): () => number {
   };
 }
 
-/** styles の並びで games 回対局する（席は 1 局ごとにずらす）。1 対局は rounds 局。 */
-export function simulate(deck: Deck, melds: number, styles: CpuStyle[], games: number, rounds = 4, seed = 1, skill = 0.85): SimStats {
+export interface SimOptions {
+  melds: number;
+  /** 席ごとの性格（対局ごとに席をずらす） */
+  styles: CpuStyle[];
+  games: number;
+  /** 1 対局の局数 */
+  rounds?: number;
+  seed?: number;
+  skill?: number;
+  shibari?: boolean;
+}
+
+/** CPU 同士で games 回対局して集計する */
+export function simulate(deck: Deck, o: SimOptions): SimStats {
+  const { melds, styles, games, rounds = 4, seed = 1, skill = 0.85, shibari = true } = o;
   const st: SimStats = { rounds: 0, draws: 0, totals: [], yaku: {}, tiers: [0, 0, 0, 0], styles: {} };
   for (let g = 0; g < games; g++) {
     const seats = styles.map((_, i) => styles[(i + g) % styles.length]);
-    const cfg: GameConfig = { melds, rounds, shibari: process.env.SIM_SHIBARI !== '0', players: seats.map((style, i) => ({ name: `P${i}`, isCpu: true, skill, style })) };
+    const cfg: GameConfig = { melds, rounds, shibari, players: seats.map((style, i) => ({ name: `P${i}`, isCpu: true, skill, style })) };
     const random = lcg(seed * 7919 + g * 104729);
     let s = createGame(deck, cfg, seed * 31 + g);
     let guard = 0;
@@ -56,14 +69,14 @@ export function simulate(deck: Deck, melds: number, styles: CpuStyle[], games: n
     const scores = s.players.map((p) => p.score);
     seats.forEach((style, i) => {
       st.styles[style] ??= { seats: 0, seatRounds: 0, wins: 0, winPts: 0, rankSum: 0, scoreSum: 0 };
-      const o = st.styles[style];
-      o.seats++;
-      o.seatRounds += rounds;
+      const r = st.styles[style];
+      r.seats++;
+      r.seatRounds += rounds;
       // 同点は平均の順位
       const higher = scores.filter((x) => x > scores[i]).length;
       const same = scores.filter((x) => x === scores[i]).length;
-      o.rankSum += higher + (same + 1) / 2;
-      o.scoreSum += scores[i];
+      r.rankSum += higher + (same + 1) / 2;
+      r.scoreSum += scores[i];
     });
   }
   return st;

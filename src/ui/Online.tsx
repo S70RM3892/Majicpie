@@ -4,7 +4,7 @@ import { createGame, step } from '../engine/game';
 import type { Action, GameConfig } from '../engine/types';
 import { nameProblem, passphraseProblem } from '../online/account';
 import { fetchArts, fetchProfiles, signIn, signOut, signUp, type Account } from '../online/client';
-import { createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, watchRoom, type Member, type Room, type RoomConfig, type Seat } from '../online/rooms';
+import { cpuStyleOf, createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, watchRoom, type Member, type Room, type RoomConfig, type Seat } from '../online/rooms';
 import { pack, unpack } from '../online/serialize';
 import { loadProfile, type Profile } from '../profile';
 import { Avatar } from './Avatar';
@@ -23,7 +23,8 @@ function newGame(config: RoomConfig, seats: Seat[]) {
   const cfg: GameConfig = {
     melds: config.melds,
     rounds: config.rounds,
-    players: seats.map((s) => ({ name: s.name, isCpu: s.uid === null, skill: s.uid === null ? config.skill : 1 })),
+    shibari: config.shibari ?? true,
+    players: seats.map((s, i) => ({ name: s.name, isCpu: s.uid === null, skill: s.uid === null ? config.skill : 1, style: s.uid === null ? cpuStyleOf(config.cpuStyle, i) : undefined })),
   };
   return pack(createGame(decks[config.deck], cfg, crypto.getRandomValues(new Int32Array(1))[0]));
 }

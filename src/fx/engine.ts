@@ -170,7 +170,7 @@ function frame(): void {
 function adapt(gap: number): void {
   if (live.length < 150 || dprCap <= 1 || gap > 200) return;
   slow = gap > 21 ? slow + 1 : Math.max(0, slow - 1);
-  if (slow > 20) {
+  if (slow > 12) {
     slow = 0;
     dprCap = Math.max(1, dprCap - 0.5);
     resize();

@@ -199,3 +199,9 @@
 .yakuTable { table-layout: fixed; }
 .yakuTable th { width: 30%; border-top: 2px solid var(--paper2); }
 .yakuTable td.pts { width: 18%; white-space: nowrap; font-weight: 800; }
+
+/* 動きを減らす設定: 出てくる動きを止める */
+@media (prefers-reduced-motion: reduce) {
+  .home .dcard, .dfb, .dfb .mark, .dbar .prog i { animation: none; transition: none; }
+}
+.drill.calm .dcard, .drill.calm .dfb, .drill.calm .dfb .mark { animation: none; }

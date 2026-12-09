@@ -7,6 +7,16 @@ export interface RoomConfig {
   melds: number;
   rounds: number;
   skill: number;
+  /** CPU の性格。mix は 1 人ずつ違う性格 */
+  cpuStyle?: 'mix' | 'gachi' | 'roman' | 'zako';
+  /** 1 役しばり */
+  shibari?: boolean;
+}
+
+const MIX = ['gachi', 'roman', 'zako'] as const;
+/** k 番目の CPU の性格 */
+export function cpuStyleOf(style: RoomConfig['cpuStyle'], k: number): 'gachi' | 'roman' | 'zako' {
+  return !style || style === 'mix' ? MIX[k % 3] : style;
 }
 
 /** 席。uid が null の席は CPU。 */

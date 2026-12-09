@@ -197,7 +197,9 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   const melds = groups.filter((g) => !g.pair);
   const out: Yaku[] = [];
   const add = (y: Def, extra?: Partial<Yaku>): void => {
-    out.push({ ...y, ...extra });
+    const v = { ...y, ...extra };
+    if (v.mult === undefined) delete v.mult;
+    out.push(v);
   };
   const closed = p.melds.length === 0;
   const riichi = p.riichi != null;
@@ -258,9 +260,11 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   if (p.melds.length === s.cfg.melds) add(D.hadaka);
 
   // 刻印
-  if (inks.size === 1) add(D.isshoku);
+  // 面子 2 つの小さい手では一色・同紋がそろいやすいので、倍率なしの加点にする
+  const small = s.cfg.melds <= 2 ? { pts: 3000, mult: undefined, tier: 1 as const } : {};
+  if (inks.size === 1) add(D.isshoku, small);
   else if (inks.size === 3) add(D.sanshoku);
-  if (shapes.size === 1) add(D.doumon);
+  if (shapes.size === 1) add(D.doumon, small);
   else if (shapes.size === 3) add(D.sanmon);
   if (counts.size === 3) add(D.ichinisan);
   else if (counts.size === 1) add(D.dousuu);

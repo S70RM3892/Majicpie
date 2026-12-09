@@ -3,7 +3,14 @@ import { decks, type DeckKey } from './data/decks';
 import { createGame, step } from './engine/game';
 import type { Deck, GameConfig } from './engine/types';
 import { artToAvatar, fileToArt, loadProfile, saveProfile, type Profile } from './profile';
+import { YAKU } from './engine/yaku';
+import { FxLayer } from './fx';
+import { applySkins, CoinBar, Gacha, Locker, MetaToasts, Records, reward } from './meta';
+import { cpuStyleOf } from './online/rooms';
 import { usePrefs } from './settings';
+import { Drill, dueCount } from './study';
+import { PrefsPanel } from './ui/PrefsPanel';
+import { Ranking } from './ui/Ranking';
 import { weakItems, weightsFor } from './stats';
 import { Avatar } from './ui/Avatar';
 import { Backdrop } from './ui/Backdrop';
@@ -18,10 +25,14 @@ interface Settings {
   rounds: number;
   skill: number;
   showGroups: boolean;
+  cpuStyle: 'mix' | 'gachi' | 'roman' | 'zako';
+  shibari: boolean;
 }
 
-const DEFAULTS: Settings = { deck: 'english', melds: 3, rounds: 4, skill: 0.8, showGroups: true };
+const DEFAULTS: Settings = { deck: 'english', melds: 3, rounds: 4, skill: 0.8, showGroups: true, cpuStyle: 'mix', shibari: true };
 const KEY = 'majicpie.settings.v1';
+
+const STYLE_NAME = { gachi: 'ガチ', roman: 'ロマン', zako: '雑魚' } as const;
 
 function loadSettings(): Settings {
   try {
@@ -51,11 +62,31 @@ function LocalGame({ deck, cfg, avatar, art, showGroups, onExit, onRestart }: { 
   return <Game deck={deck} game={game} apply={(a) => setGame((g) => step(g, a, deck, weights))} me={0} avatars={[avatar, null, null, null]} arts={[art, null, null, null]} showGroups={showGroups} drive canAdvance onExit={onExit} onRestart={onRestart} />;
 }
 
+/** 全画面に重ねる層（演出・お知らせ）を足した一番外側 */
 export function App() {
+  useEffect(() => {
+    applySkins();
+    // 毎日の最初の起動でログインのごほうび（同じ日の 2 回目以降は何も起きない）
+    reward({ t: 'daily' });
+  }, []);
+  return (
+    <>
+      <Screens />
+      <FxLayer />
+      <MetaToasts />
+    </>
+  );
+}
+
+type Page = 'home' | 'book' | 'drill' | 'gacha' | 'locker' | 'records' | 'rank';
+
+function Screens() {
   const [settings, setSettings] = useState(loadSettings);
   const [playing, setPlaying] = useState(0);
   const [online, setOnline] = useState(false);
-  const [book, setBook] = useState(false);
+  const [page, setPage] = useState<Page>('home');
+  const [gear, setGear] = useState(false);
+  const home = () => setPage('home');
   const [profile, setProfileState] = useState<Profile>(() => loadProfile() ?? { name: '', avatar: null });
   const [profileError, setProfileError] = useState('');
   const [tryCutin, setTryCutin] = useState(0);
@@ -132,18 +163,25 @@ export function App() {
     }
   };
   const deck = decks[settings.deck];
-  const weak = useMemo(() => weakItems(deck), [deck, playing]);
+  const weak = useMemo(() => weakItems(deck), [deck, playing, page]);
+  const due = useMemo(() => dueCount(deck.id), [deck, playing, page]);
 
-  const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill };
-  if (book) return <Textbook deckKey={settings.deck} melds={settings.melds} onExit={() => setBook(false)} />;
+  const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill, cpuStyle: settings.cpuStyle, shibari: settings.shibari };
+  if (page === 'book') return <Textbook deckKey={settings.deck} melds={settings.melds} yaku={YAKU} onExit={home} />;
+  if (page === 'drill') return <Drill deckKey={settings.deck} onExit={home} />;
+  if (page === 'gacha') return <Gacha onExit={home} />;
+  if (page === 'locker') return <Locker onExit={home} />;
+  if (page === 'records') return <Records onExit={home} />;
+  if (page === 'rank') return <Ranking onExit={home} onLogin={home} />;
   if (online) return <Online config={roomConfig} showGroups={settings.showGroups} account={account} onAccount={setAccount} onExit={() => setOnline(false)} />;
   if (playing > 0) {
     const cfg: GameConfig = {
       melds: settings.melds,
       rounds: settings.rounds,
+      shibari: settings.shibari,
       players: [
         { name: profile.name.trim() || 'あなた', isCpu: false, skill: 1 },
-        ...['CPU 南', 'CPU 西', 'CPU 北'].map((name) => ({ name, isCpu: true, skill: settings.skill })),
+        ...['CPU 南', 'CPU 西', 'CPU 北'].map((name, k) => ({ name: `${name}（${STYLE_NAME[cpuStyleOf(settings.cpuStyle, k)]}）`, isCpu: true, skill: settings.skill, style: cpuStyleOf(settings.cpuStyle, k) })),
       ],
     };
     return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} art={profile.art ?? null} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
@@ -152,6 +190,7 @@ export function App() {
   return (
     <main className="home">
       <Backdrop />
+      <CoinBar />
       <h1 className="logo">
         Majicpie
         <span className="sign">
@@ -258,6 +297,28 @@ export function App() {
           ]}
           onChange={(v) => set({ skill: v })}
         />
+        <h2>CPU の性格</h2>
+        <Choice
+          value={settings.cpuStyle}
+          options={
+            [
+              ['mix', 'ばらばら'],
+              ['gachi', 'ガチ（最短で和了る）'],
+              ['roman', 'ロマン（高い役を狙う）'],
+              ['zako', '雑魚（打ち方が雑）'],
+            ] as [Settings['cpuStyle'], string][]
+          }
+          onChange={(v) => set({ cpuStyle: v })}
+        />
+        <h2>1 役しばり</h2>
+        <Choice
+          value={settings.shibari}
+          options={[
+            [true, 'あり（役が無いと和了れない）'],
+            [false, 'なし'],
+          ]}
+          onChange={(v) => set({ shibari: v })}
+        />
         <h2>組の表示</h2>
         <Choice
           value={settings.showGroups}
@@ -280,10 +341,45 @@ export function App() {
         >
           友達とオンライン対戦
         </button>
-        <button className="start book" onClick={() => setBook(true)}>
-          和了れる教科書
-        </button>
       </section>
+
+      <section>
+        <h2>覚える</h2>
+        <div className="menu">
+          <button className="tileBtn drill" onClick={() => setPage('drill')}>
+            <b>特訓</b>
+            <small>{due > 0 ? `今日の復習 ${due} 枚` : '短時間で覚える'}</small>
+          </button>
+          <button className="tileBtn book" onClick={() => setPage('book')}>
+            <b>教科書</b>
+            <small>勝ち方・役・組の一覧</small>
+          </button>
+        </div>
+        <h2>ごほうび</h2>
+        <div className="menu">
+          <button className="tileBtn gacha" onClick={() => setPage('gacha')}>
+            <b>ガチャ</b>
+            <small>スキンを引く</small>
+          </button>
+          <button className="tileBtn locker" onClick={() => setPage('locker')}>
+            <b>着せ替え</b>
+            <small>牌・卓・背景</small>
+          </button>
+          <button className="tileBtn records" onClick={() => setPage('records')}>
+            <b>記録・実績</b>
+            <small>レベルと実績</small>
+          </button>
+          <button className="tileBtn rank" onClick={() => setPage('rank')}>
+            <b>ランキング</b>
+            <small>友達と比べる</small>
+          </button>
+          <button className="tileBtn gear" onClick={() => setGear(true)}>
+            <b>便利設定</b>
+            <small>アシスト・演出・色弱サポート</small>
+          </button>
+        </div>
+      </section>
+      {gear && <PrefsPanel onClose={() => setGear(false)} />}
 
       <section>
         <h2>遊び方</h2>
@@ -293,8 +389,10 @@ export function App() {
           <li>ツモるたびに 4 択の問題が出る。間違えると、その牌はツモ切りになる。</li>
           <li>ポン・ロンも、その牌の問題に正解しないと成立しない。</li>
           <li>対局は横画面で行う。和了すると、設定した画像のカットインが出る。</li>
-          <li>聴牌したらリーチできる（ポンしていないとき）。1000 点を場に出し、手を変えられなくなる代わりに、和了で +1000、一発で +500。</li>
-          <li>役: 和了 1000 / 門前 1000 / リーチ 1000 / 一発 500 / ツモ 500 / 全問正解 500 / 速攻 500。</li>
+          <li>聴牌したらリーチできる（ポンしていないとき）。1000 点を場に出し、手を変えられなくなる代わりに、役が付く。</li>
+          <li>役は {YAKU.length} 種類。刻印の色や形をそろえる、同じ組を集める、正解を続ける、などで点が大きく伸びる。一覧は教科書にある。</li>
+          <li>1 役しばり: 「和了」と「ドラ」以外の役が 1 つ無いと和了れない（設定で外せる）。</li>
+          <li>正解・和了・特訓でコインがたまり、ガチャでスキンが手に入る。</li>
           <li>間違えた牌を含む組は、次の対局から出やすくなる。</li>
         </ul>
       </section>

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { decks } from '../data/decks';
 import { cpuAction } from './ai';
-import { createGame, familyCount, pendingPlayer, step, usableFamilies } from './game';
+import { emblemOf } from './emblem';
+import { canTsumo, createGame, familyCount, pendingPlayer, START_SCORE, step, usableFamilies, winPreview } from './game';
 import { distance } from './hand';
 import { payments } from './score';
-import type { Deck, GameConfig, GameState } from './types';
+import { simulate, summarize } from './sim';
+import type { CpuStyle, Deck, GameConfig, GameState, Player, Tile, TileDef, Yaku } from './types';
+import { evaluate, hasRealYaku, YAKU, yakuTotal } from './yaku';
 
 function cfg(melds: number, rounds = 1, skill = 0.85): GameConfig {
   return { melds, rounds, players: [0, 1, 2, 3].map((i) => ({ name: `P${i}`, isCpu: true, skill })) };
@@ -92,7 +95,7 @@ describe.each(Object.entries(decks))('deck %s', (_, deck) => {
     for (let seed = 1; seed <= 15; seed++) {
       const { s, results } = playOut(deck, melds, seed, 2);
       expect(results.length).toBe(2);
-      expect(s.players.reduce((a, p) => a + p.score, 0) + s.pot).toBe(40000);
+      expect(s.players.reduce((a, p) => a + p.score, 0) + s.pot).toBe(4 * START_SCORE);
     }
   });
 });
@@ -176,4 +179,321 @@ describe('リーチ', () => {
     }
     expect(seen).toBeGreaterThan(0);
   });
+});
+
+// ---- 役 ----
+
+type Spec = [fam: number, face: string, def?: Partial<TileDef>];
+
+/** 手牌を直接組んだ局面。牌は spec の順に id 0.. を振り、役の判定に関係しない牌を山に足す。 */
+function table(melds: number, hand: Spec[], over: { open?: Spec[][]; player?: Partial<Player>; state?: Partial<GameState> } = {}): GameState {
+  const s = createGame(decks.english, cfg(melds), 1);
+  const tiles: Tile[] = [];
+  const mk = ([fam, face, def]: Spec): number => {
+    tiles.push({ id: tiles.length, fam, def: { face, kind: '名', answer: face, lv: 'B1', ...def } });
+    return tiles.length - 1;
+  };
+  const ids = hand.map(mk);
+  const open = (over.open ?? []).map((m) => m.map(mk));
+  // 役に関係しない牌（品詞・難語の「その局でありふれた性質」の判定に使われる）
+  const filler = Array.from({ length: 30 }, (_, i) => mk([21, `filler${i % 4}`, { kind: '動', lv: 'B1' }]));
+  s.ctx = { tiles, families: Array.from({ length: 22 }, (_, i) => ({ id: `f${i}`, label: `f${i}` })) };
+  s.wall = filler.slice(0, 10);
+  s.dealer = 1;
+  s.turn = 0;
+  s.dora = 20;
+  s.ura = 19;
+  s.pot = 0;
+  s.round = 0;
+  s.players[0] = {
+    hand: ids,
+    melds: open,
+    discards: [],
+    score: START_SCORE,
+    misses: 1,
+    turns: 9,
+    riichi: null,
+    riichiTile: null,
+    streak: 0,
+    wins: 0,
+    ...over.player,
+  };
+  Object.assign(s, over.state);
+  return s;
+}
+
+const names = (ys: Yaku[]): string[] => ys.map((y) => y.name);
+/** 3 枚とも違う牌の面子 */
+const meld = (fam: number, pre = 'w'): Spec[] => [0, 1, 2].map((i) => [fam, `${pre}${fam}-${i}`]);
+const pair = (fam: number, twin = false): Spec[] => [
+  [fam, `p${fam}-0`],
+  [fam, twin ? `p${fam}-0` : `p${fam}-1`],
+];
+const last = (s: GameState): number => s.players[0].hand[s.players[0].hand.length - 1];
+const tsumo = (s: GameState): Yaku[] => evaluate(s, 0, 'tsumo', last(s));
+
+describe('刻印', () => {
+  it('形・色・個数は組の番号から', () => {
+    expect(emblemOf(0)).toEqual({ shape: 0, ink: 0, count: 1 });
+    expect(emblemOf(4)).toEqual({ shape: 1, ink: 1, count: 1 });
+    expect(emblemOf(17)).toEqual({ shape: 2, ink: 2, count: 2 });
+    expect(emblemOf(21)).toEqual({ shape: 0, ink: 1, count: 3 });
+  });
+});
+
+describe('役', () => {
+  it('定義は 40 個以上で、役満級は 48000 点以上', () => {
+    expect(YAKU.length).toBeGreaterThanOrEqual(40);
+    expect(new Set(YAKU.map((y) => y.name)).size).toBe(YAKU.length);
+    const top = YAKU.filter((y) => y.tier === 3);
+    expect(top.length).toBeGreaterThanOrEqual(5);
+    for (const y of top) expect(y.pts).toBeGreaterThanOrEqual(48000);
+    for (const y of YAKU) expect(y.desc.length).toBeGreaterThan(0);
+  });
+
+  it('和了形でなければ役は無い', () => {
+    const s = table(2, [...meld(0), ...meld(1), [2, 'a'], [3, 'b']]);
+    expect(tsumo(s)).toEqual([]);
+  });
+
+  it('門前ツモ: 和了・ツモ・門前。合計は pts の和', () => {
+    // 組 0,4,8: 色 0,1,2 → 三色、形 0,1,2 → 三紋
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)]);
+    const y = tsumo(s);
+    expect(names(y)).toEqual(expect.arrayContaining(['和了', 'ツモ', '門前', '三色', '三紋', '三者三様']));
+    expect(yakuTotal(y)).toBe(Math.ceil(y.reduce((a, x) => a + x.pts, 0) / 100) * 100);
+  });
+
+  it('双子・双子面子（同じ牌が 2 枚）と三者三様は、点の高い分け方を選ぶ', () => {
+    const s = table(2, [[0, 'a'], [0, 'a'], [0, 'b'], ...meld(4), ...pair(8, true)]);
+    const y = names(tsumo(s));
+    expect(y).toContain('双子');
+    expect(y).toContain('双子面子');
+    expect(y).not.toContain('三者三様');
+  });
+
+  it('一族（同じ組の面子と雀頭）と二重面子', () => {
+    const a = table(2, [...meld(0), ...pair(0), ...meld(4)]);
+    expect(names(tsumo(a))).toContain('一族');
+    const b = table(3, [...meld(0), ...meld(0, 'x'), ...meld(4), ...pair(8)]);
+    expect(names(tsumo(b))).toContain('二重面子');
+  });
+
+  it('独占は役満級で、他の役は付かない', () => {
+    const s = table(2, [...meld(0), ...meld(0, 'x'), ...pair(0)]);
+    const y = tsumo(s);
+    expect(names(y)).toEqual(['独占']);
+    expect(yakuTotal(y)).toBe(48000);
+  });
+
+  it('一色は ×2（面子 3 つ以上）', () => {
+    // 組 0,1,2,9 は全部色 0（朱）
+    const s = table(3, [...meld(0), ...meld(1), ...meld(2), ...pair(9)]);
+    const y = tsumo(s);
+    const iy = y.find((x) => x.name === '一色')!;
+    expect(iy.mult).toBe(2);
+    expect(iy.tier).toBe(2);
+    expect(yakuTotal(y)).toBe(Math.ceil((y.reduce((a, x) => a + x.pts, 0) * 2) / 100) * 100);
+  });
+
+  it('同紋（全部同じ形）', () => {
+    // 組 0,3,6 は全部丸
+    const s = table(3, [...meld(0), ...meld(3), ...meld(6), ...pair(9)]);
+    expect(names(tsumo(s))).toContain('同紋');
+  });
+
+  it('品詞一色は品詞の名前で出る', () => {
+    const verb = (f: number): Spec[] => [0, 1, 2].map((i) => [f, `v${f}${i}`, { kind: '形' }]);
+    const s = table(2, [...verb(0), ...verb(4), [8, 'p', { kind: '形' }], [8, 'q', { kind: '形' }]]);
+    const y = tsumo(s);
+    expect(names(y)).toContain('形容詞一色');
+    expect(y.find((x) => x.name === '形容詞一色')!.mult).toBe(2);
+  });
+
+  it('難語（全部 B2 以上）と難関（C1 以上を含む）', () => {
+    const hard = (f: number, lv = 'B2'): Spec[] => [0, 1, 2].map((i) => [f, `h${f}${i}`, { lv }]);
+    const s = table(2, [...hard(0), ...hard(4, 'C1'), [8, 'p', { lv: 'B2' }], [8, 'q', { lv: 'C2' }]]);
+    const y = names(tsumo(s));
+    expect(y).toContain('難語');
+    expect(y).toContain('難関');
+  });
+
+  it('ドラは 1 枚ごと、裏ドラはリーチの和了だけ', () => {
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)], { state: { dora: 0, ura: 8 }, player: { riichi: 3 } });
+    const plain = tsumo(s);
+    expect(plain.find((y) => y.name === 'ドラ 3')!.pts).toBe(1500);
+    expect(names(plain).some((n) => n.startsWith('裏ドラ'))).toBe(false);
+    const withUra = evaluate(s, 0, 'tsumo', last(s), { ura: true });
+    expect(withUra.find((y) => y.name === '裏ドラ 2')).toBeTruthy();
+    const noRiichi = table(2, [...meld(0), ...meld(4), ...pair(8)], { state: { ura: 8 } });
+    expect(names(evaluate(noRiichi, 0, 'tsumo', last(noRiichi), { ura: true })).some((n) => n.startsWith('裏ドラ'))).toBe(false);
+  });
+
+  it('リーチ・一発・ダブルリーチ・全問正解・速攻', () => {
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)], { player: { riichi: 1, turns: 2, misses: 0 } });
+    expect(names(tsumo(s))).toEqual(expect.arrayContaining(['リーチ', '一発', 'ダブルリーチ', '全問正解', '速攻', '優等生']));
+  });
+
+  it('海底・河底', () => {
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)], { state: { wall: [] } });
+    expect(names(tsumo(s))).toContain('海底');
+    s.lastDiscard = { player: 2, tile: last(s) };
+    expect(names(evaluate(s, 0, 'ron', last(s)))).toContain('河底');
+  });
+
+  it('天和・地和', () => {
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)], { player: { turns: 1 } });
+    expect(names(tsumo(s))).toEqual(['地和']);
+    s.dealer = 0;
+    expect(names(tsumo(s))).toEqual(['天和']);
+  });
+
+  it('大逆転・直撃', () => {
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)]);
+    s.players.forEach((p, i) => (p.score = [10000, 40000, 25000, 25000][i]));
+    s.lastDiscard = { player: 1, tile: last(s) };
+    expect(names(evaluate(s, 0, 'ron', last(s)))).toEqual(expect.arrayContaining(['大逆転', '直撃']));
+  });
+
+  it('リベンジ（間違えた牌と同じ組）と克服（間違えた牌そのもの）', () => {
+    const base: Spec[] = [...meld(0), ...meld(4), [8, 'p'], [8, 'q']];
+    const a = table(2, base);
+    a.players[0].missed = [7];
+    // id 7 は組 8 の 'q'。和了牌 'q'(id 7) → 克服
+    expect(names(tsumo(a))).toContain('克服');
+    const b = table(2, base);
+    b.players[0].missed = [0];
+    // 組 0 の牌を間違えたが、和了牌は組 8
+    expect(names(tsumo(b))).not.toContain('リベンジ');
+    b.players[0].missed = [6];
+    expect(names(tsumo(b))).toContain('リベンジ');
+  });
+
+  it('博識は連続正解で段階', () => {
+    const at = (streak: number): string[] => names(tsumo(table(2, [...meld(0), ...meld(4), ...pair(8)], { player: { streak } })));
+    expect(at(10)).toContain('博識');
+    expect(at(20)).toContain('大博識');
+    expect(at(30)).toContain('超博識');
+    expect(at(50)).toEqual(['博識の極み']);
+  });
+
+  it('裸単騎（全部ポンして 1 枚待ち）', () => {
+    const s = table(2, pair(8), { open: [meld(0), meld(4)] });
+    const y = names(tsumo(s));
+    expect(y).toContain('裸単騎');
+    expect(y).not.toContain('門前');
+  });
+
+  it('連荘・三連覇・親', () => {
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)], { player: { run: 1 } });
+    expect(names(tsumo(s))).toContain('連荘');
+    s.players[0].run = 2;
+    s.dealer = 0;
+    expect(names(tsumo(s))).toEqual(expect.arrayContaining(['三連覇', '親']));
+  });
+});
+
+describe('1 役しばり', () => {
+  // 鳴いて誤答ありのロン、刻印もそろわない: 和了だけ
+  const plain = (): GameState => {
+    // 組 0,1 は色 0、組 9 も色 0 だが 9 は個数 2 → 同数なし。形 0,1,0 → 三紋なし。一色を避けるため組 3（色 1）
+    const s = table(2, [...meld(0, 'a'), [3, 'x'], [3, 'y']], { open: [[[1, 'o1'], [1, 'o1'], [1, 'o2']]] });
+    s.players[0].hand = s.players[0].hand.slice(0, 4);
+    s.players.forEach((p, i) => (p.score = i === 0 ? 30000 : 25000));
+    s.lastDiscard = { player: 2, tile: 4 };
+    return s;
+  };
+
+  it('役が「和了」だけなら和了れない（しばりなしなら和了れる）', () => {
+    const s = plain();
+    const y = evaluate(s, 0, 'ron', 4);
+    expect(names(y)[0]).toBe('和了');
+    // 双子面子（o1 が 2 枚）があるので、それを外して確かめる
+    const only = y.filter((x) => x.name === '和了');
+    expect(hasRealYaku(only)).toBe(false);
+    expect(hasRealYaku(y)).toBe(names(y).length > 1);
+  });
+
+  it('winPreview は和了形でなければ ok=false、しばりを反映する', () => {
+    const s = table(2, [...meld(0), ...meld(4), [8, 'p']]);
+    expect(winPreview(s, 0, 0, 'ron').ok).toBe(false);
+    s.ctx.tiles.push({ id: s.ctx.tiles.length, fam: 8, def: { face: 'q', kind: '名', answer: 'q' } });
+    const w = winPreview(s, 0, s.ctx.tiles.length - 1, 'ron');
+    expect(w.ok).toBe(true);
+    expect(w.total).toBe(yakuTotal(w.yaku));
+    expect(w.yaku.length).toBeGreaterThan(1);
+  });
+
+  it('canTsumo はしばりを見る', () => {
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)]);
+    s.phase = 'act';
+    s.drawn = last(s);
+    expect(canTsumo(s, 0)).toBe(true);
+  });
+});
+
+describe('状態の項目', () => {
+  it('連続正解・和了回数・開始点', () => {
+    const c = { ...cfg(2, 2), startScore: 30000 };
+    const random = seeded(3);
+    let s = createGame(decks.english, c, 3);
+    expect(s.players.every((p) => p.score === 30000 && p.streak === 0 && p.wins === 0)).toBe(true);
+    expect(s.dora).toBeGreaterThanOrEqual(0);
+    expect(s.dora).toBeLessThan(s.ctx.families.length);
+    let wins = 0;
+    while (s.phase !== 'gameEnd') {
+      if (s.phase === 'roundEnd') {
+        if (s.result!.winner !== undefined) wins++;
+        expect(s.result!.tier).toBeGreaterThanOrEqual(0);
+        s = step(s, { type: 'next' }, decks.english);
+        continue;
+      }
+      const a = cpuAction(s, random);
+      const before = s.players[pendingPlayer(s)!].streak;
+      const quiz = s.quiz;
+      s = step(s, a, decks.english);
+      if (quiz && a.type === 'answer') expect(s.players[a.player].streak).toBe(a.choice === quiz.correct ? before + 1 : 0);
+    }
+    expect(s.players.reduce((a, p) => a + p.wins, 0)).toBe(wins);
+    expect(s.players.reduce((a, p) => a + p.score, 0) + s.pot).toBe(4 * 30000);
+  });
+
+  it('新しい項目が無い古い状態でも進む', () => {
+    let s = createGame(decks.chemistry, cfg(2, 2), 5);
+    const old = s as unknown as Record<string, unknown>;
+    delete old.dora;
+    delete old.ura;
+    for (const p of s.players as unknown as Record<string, unknown>[]) for (const k of ['streak', 'wins', 'missed', 'totalMisses', 'chase', 'run']) delete p[k];
+    const random = seeded(5);
+    for (let i = 0; i < 3000 && s.phase !== 'gameEnd'; i++) s = step(s, s.phase === 'roundEnd' ? { type: 'next' } : cpuAction(s, random), decks.chemistry);
+    expect(s.phase).toBe('gameEnd');
+  });
+});
+
+// ---- CPU の性格（軽い版。大きな集計は SIM_GAMES=50 などで sim.test を回す） ----
+
+describe('CPU の性格', () => {
+  it('流局が多すぎず、2000 点未満の和了が 1 割未満で、ガチがザコより強い', () => {
+    const mixed: CpuStyle[] = ['gachi', 'roman', 'zako', 'gachi'];
+    let draws = 0;
+    let rounds = 0;
+    const totals: number[] = [];
+    const rank: Record<string, [number, number]> = {};
+    for (const melds of [2, 3, 4]) {
+      const st = simulate(decks.english, { melds, styles: mixed, games: 8, seed: melds });
+      console.log(`melds=${melds}\n${summarize(st)}`);
+      draws += st.draws;
+      rounds += st.rounds;
+      totals.push(...st.totals);
+      for (const [k, o] of Object.entries(st.styles)) {
+        rank[k] ??= [0, 0];
+        rank[k][0] += o.rankSum;
+        rank[k][1] += o.seats;
+      }
+    }
+    expect(draws / rounds).toBeLessThan(0.25);
+    expect(totals.filter((t) => t < 2000).length / totals.length).toBeLessThan(0.1);
+    const avg = (k: string): number => rank[k][0] / rank[k][1];
+    expect(avg('gachi')).toBeLessThan(avg('zako'));
+  }, 60000);
 });

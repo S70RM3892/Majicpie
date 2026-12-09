@@ -245,7 +245,7 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
   };
 
   return (
-    <main ref={top} className={`home drill ${phase}`}>
+    <main ref={top} className={`home drill ${phase} ${getPrefs().fx === 'low' ? 'calm' : ''}`}>
       <Backdrop />
       <button className="quit" onClick={phase === 'play' ? stop : onExit}>
         {phase === 'play' ? '× やめる' : '← 戻る'}

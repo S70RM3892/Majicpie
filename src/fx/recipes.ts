@@ -1,7 +1,7 @@
 // 出来事ごとの演出の組み合わせ（粒・色の面・揺れ・音・振動）。
 import { getPrefs } from '../settings';
 import type { FxName, FxOpts } from './index';
-import { play, playCharge, type Sfx } from './audio';
+import { play, playCharge } from './audio';
 import { Shape, emitter, particle, plane, shake, size, type Particle } from './engine';
 
 interface Level {
@@ -190,9 +190,10 @@ export function run(name: FxName, opts: FxOpts = {}): void {
   const all = [...fxc, P.paper, P.purple];
   const short = Math.min(w, h);
   const big = Math.max(26, short * 0.09);
-  let sfx: Sfx = name;
   let sfxN = 0;
+  // 数字だけの text は「数」として使う（連続正解の数など）。文字として出すのは combo と coin だけ
   let text = opts.text;
+  if (text !== undefined && /^\s*\d+\s*$/.test(text) && name !== 'combo') text = name === 'coin' ? `+${text.trim()}` : undefined;
 
   switch (name) {
     case 'draw':
@@ -207,8 +208,8 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       burst(x, y, n(3, L, 1), { speed: [60, 140], size: [2.5, 4], life: [0.2, 0.32], colors: [fxc[2]], g: 0, drag: 5, shapes: [Shape.Diamond] });
       break;
     case 'correct': {
-      sfxN = num(text);
-      burst(x, y, n(20 * (0.6 + 0.4 * pw), L, 4), { speed: [260, 560], size: [4, 8], life: [0.5, 0.85], colors: [fxc[1], fxc[2], P.paper, P.green], angle: -Math.PI / 2, spread: 2.2 });
+      sfxN = num(opts.text);
+      burst(x, y, n(20 * (0.6 + 0.4 * pw), L, 4), { speed: [260, 560], size: [5, 10], life: [0.5, 0.85], colors: [fxc[1], fxc[2], P.paper, P.green], angle: -Math.PI / 2, spread: 2.2 });
       ring(x, y, fxc[1], 70, 0.35, 9);
       vibrate(15);
       break;
@@ -284,7 +285,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
         seq.forEach(([a, b], i) => plane({ kind: 'fill', color: a, color2: b, dur: 0.32, delay: i * 0.4 }));
         plane({ kind: 'stripes', color: P.paper, dur: 2.4, alpha: 0.35, delay: 0.1 });
         plane({ kind: 'rays', color: P.paper, dur: 5.5, alpha: 0.22, x, y, delay: 2.4 });
-        plane({ kind: 'rays', color: fxc[2], dur: 5.5, alpha: 0.16, x, y, dir: -1, delay: 2.5 });
+        plane({ kind: 'rays', color: P.paper, dur: 5.5, alpha: 0.12, x, y, dir: -1, delay: 2.5 });
       }
       for (let i = 0; i < 6; i++) {
         const fx0 = i === 0 ? x : rnd(w * 0.15, w * 0.85);
@@ -397,7 +398,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       break;
   }
   if (text) label(x, y - big * 0.4, text, name === 'levelup' || name === 'fever' ? big * 1.4 : big, name === 'wrong' ? P.coral : P.paper, 1.2);
-  play(sfx, sfxN);
+  play(name, sfxN);
 }
 
 /** ガチャなどの溜め: 粒が 1 点に吸い込まれ、音が上がっていく。 */
@@ -410,17 +411,26 @@ export function charge(seconds = 1, opts: FxOpts = {}): void {
   const P = palette();
   const cols = [P.paper, P.yellow, ...P.fx];
   emitter({
-    dur: seconds, rate: 70 * L.mul, delay: 0,
+    dur: seconds, rate: 120 * L.mul, delay: 0,
     spawn: (p) => {
       const a = Math.random() * Math.PI * 2;
-      const r = rnd(150, 260);
+      const r = rnd(150, 300);
       const life = rnd(0.35, 0.55);
       p.x = x + Math.cos(a) * r; p.y = y + Math.sin(a) * r;
       p.vx = (-Math.cos(a) * r) / life; p.vy = (-Math.sin(a) * r) / life;
-      p.g = 0; p.drag = 0; p.life = life; p.size = rnd(3, 6);
-      p.shape = pick([Shape.Diamond, Shape.Tri]); p.color = pick(cols);
+      p.g = 0; p.drag = 0; p.life = life; p.size = rnd(4, 8);
+      p.rot = a; p.shape = pick([Shape.Diamond, Shape.Tri, Shape.Square]); p.color = pick(cols);
     },
   });
+  // 縮んでいく輪（溜めの拍）
+  if (L.motion) {
+    for (let t = 0; t < seconds - 0.1; t += 0.35) {
+      const p = particle();
+      if (!p) break;
+      p.x = x; p.y = y; p.g = 0; p.shape = Shape.Ring; p.color = pick([P.paper, P.yellow]);
+      p.size = 160; p.gs = -360; p.life = 0.4; p.delay = t; p.wobV = 6 / 160; p.rot = 0;
+    }
+  }
   if (L.motion) window.setTimeout(() => shake(3, Math.max(100, seconds * 1000 - 100)), 100);
   playCharge(seconds);
 }

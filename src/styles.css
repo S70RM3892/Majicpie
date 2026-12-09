@@ -544,3 +544,20 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
 .login section .row > * { flex: 1; }
 .account { margin: -8px 4px; display: flex; align-items: center; gap: 12px; color: #fff; font-size: 14px; }
 .account button { padding: 3px 12px; font-size: 12px; box-shadow: 0 3px 0 var(--edge); }
+
+/* ── ホームのメニュー: 大きな板のボタン ─────────── */
+.menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 12px; padding-bottom: 6px; }
+.tileBtn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px 14px; border-radius: 16px; color: #fff; text-align: left; background: var(--teal); box-shadow: 0 6px 0 var(--teal2); }
+.tileBtn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 var(--teal2); }
+.tileBtn b { font-size: 18px; }
+.tileBtn small { font-size: 11px; font-weight: 500; opacity: 0.9; }
+.tileBtn.drill { background: var(--orange); box-shadow: 0 6px 0 var(--orange2); }
+.tileBtn.drill:active { box-shadow: 0 2px 0 var(--orange2); }
+.tileBtn.book, .tileBtn.locker { background: var(--purple); box-shadow: 0 6px 0 #5a4491; }
+.tileBtn.book:active, .tileBtn.locker:active { box-shadow: 0 2px 0 #5a4491; }
+.tileBtn.gacha { background: var(--coral); box-shadow: 0 6px 0 #a93a2e; }
+.tileBtn.gacha:active { box-shadow: 0 2px 0 #a93a2e; }
+.tileBtn.rank { background: var(--yellow); color: var(--ink); box-shadow: 0 6px 0 #c79a12; }
+.tileBtn.rank:active { box-shadow: 0 2px 0 #c79a12; }
+.tileBtn.gear { background: var(--ink); box-shadow: 0 6px 0 #121829; }
+.tileBtn.gear:active { box-shadow: 0 2px 0 #121829; }
