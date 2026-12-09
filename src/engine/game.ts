@@ -1,9 +1,11 @@
 import { handDistance, isComplete } from './hand';
 import { rand, randInt, shuffle } from './rng';
 import { payments, RIICHI_COST, scoreWin } from './score';
-import type { Action, Deck, FamilyDef, GameConfig, GameState, Player, QuizPurpose, RoundCtx, Tile } from './types';
+import type { Action, Deck, FamilyDef, GameConfig, GameState, Player, QuizPurpose, RoundCtx, Tile, Yaku } from './types';
+import { evaluate, hasRealYaku, yakuTotal } from './yaku';
 
-export const START_SCORE = 10000;
+/** 開始の点の既定値（cfg.startScore で変えられる） */
+export const START_SCORE = 25000;
 const MEMBERS_PER_FAMILY = 4;
 const COPIES = 2;
 
@@ -59,7 +61,22 @@ export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: 
     dealer: 0,
     ctx: { tiles: [], families: [] },
     wall: [],
-    players: cfg.players.map(() => ({ hand: [], melds: [], discards: [], score: START_SCORE, misses: 0, turns: 0, riichi: null, riichiTile: null })),
+    players: cfg.players.map(() => ({
+      hand: [],
+      melds: [],
+      discards: [],
+      score: cfg.startScore ?? START_SCORE,
+      misses: 0,
+      turns: 0,
+      riichi: null,
+      riichiTile: null,
+      streak: 0,
+      wins: 0,
+      missed: [],
+      totalMisses: 0,
+      chase: false,
+      run: 0,
+    })),
     turn: 0,
     phase: 'act',
     drawn: null,
@@ -68,6 +85,7 @@ export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: 
     claims: [],
     result: null,
     pot: 0,
+    dora: 0,
     events: [],
   };
   startRound(s, deck, weights);
@@ -89,7 +107,13 @@ function startRound(s: GameState, deck: Deck, weights?: Weights): void {
     p.turns = 0;
     p.riichi = null;
     p.riichiTile = null;
+    p.missed = [];
+    p.chase = false;
   }
+  // ドラと裏ドラは局の組から 1 つずつ（裏ドラはリーチで和了ったときだけ見せる）
+  const nf = s.ctx.families.length;
+  s.dora = randInt(s, nf);
+  s.ura = (s.dora + 1 + randInt(s, nf - 1)) % nf;
   // 山は 1 人あたり turnLimit 巡ぶんだけ使う（残りは使わない牌）
   s.wall.length = Math.min(s.wall.length, s.players.length * turnLimit(s.cfg.melds));
   s.turn = s.dealer;
@@ -129,7 +153,7 @@ function makeQuiz(s: GameState, deck: Deck, player: number, tileId: number, purp
 function startTurn(s: GameState, deck: Deck): void {
   if (s.wall.length === 0) {
     s.events.push({ t: 'exhausted' });
-    s.result = { type: 'draw', yaku: [], total: 0, deltas: s.players.map(() => 0) };
+    s.result = { type: 'draw', yaku: [], total: 0, deltas: s.players.map(() => 0), tier: 0, dora: s.dora };
     s.phase = 'roundEnd';
     return;
   }
@@ -143,14 +167,19 @@ function startTurn(s: GameState, deck: Deck): void {
 }
 
 function win(s: GameState, winner: number, type: 'tsumo' | 'ron', tile: number, from?: number): void {
-  const { yaku, total } = scoreWin(s.players[winner], type, s.cfg.melds);
+  const { yaku, total, tier, uraDora } = scoreWin(s, winner, type, tile);
   const deltas = payments(s.players.length, winner, total, from);
   // 場のリーチ棒は和了った人が取る
   deltas[winner] += s.pot ?? 0;
   s.pot = 0;
-  s.players.forEach((p, i) => (p.score += deltas[i]));
+  s.players.forEach((p, i) => {
+    p.score += deltas[i];
+    p.run = i === winner ? (p.run ?? 0) + 1 : 0;
+  });
+  s.players[winner].wins = (s.players[winner].wins ?? 0) + 1;
   s.events.push({ t: 'win', p: winner, type });
-  s.result = { type, winner, from, winTile: tile, yaku, total, deltas };
+  s.result = { type, winner, from, winTile: tile, yaku, total, deltas, tier, dora: s.dora };
+  if (uraDora !== undefined) s.result.uraDora = uraDora;
   s.quiz = null;
   s.claims = [];
   s.phase = 'roundEnd';
@@ -160,14 +189,33 @@ function need(s: GameState, p: Player): number {
   return s.cfg.melds - p.melds.length;
 }
 
+/** 1 役しばりを満たすか（しばりが無ければ常に true） */
+function yakuOk(s: GameState, player: number, tile: number, type: 'tsumo' | 'ron'): boolean {
+  return s.cfg.shibari === false || hasRealYaku(evaluate(s, player, type, tile));
+}
+
 export function canTsumo(s: GameState, player: number): boolean {
   const p = s.players[player];
-  return s.phase === 'act' && s.turn === player && s.drawn !== null && isComplete(p.hand, s.ctx.tiles, need(s, p));
+  return (
+    s.phase === 'act' && s.turn === player && s.drawn !== null && isComplete(p.hand, s.ctx.tiles, need(s, p)) && yakuOk(s, player, s.drawn, 'tsumo')
+  );
 }
 
 function canRon(s: GameState, player: number, tile: number): boolean {
   const p = s.players[player];
-  return isComplete([...p.hand, tile], s.ctx.tiles, need(s, p));
+  return isComplete([...p.hand, tile], s.ctx.tiles, need(s, p)) && yakuOk(s, player, tile, 'ron');
+}
+
+/**
+ * tile で和了ったときの役の予告（アシストと「役なし」の案内用。裏ドラは数えない）。
+ * tsumo は手牌にある牌、ron は手牌に無い牌（捨て牌）を渡す。ok は和了形で、しばりも満たすとき true。
+ */
+export function winPreview(s: GameState, player: number, tile: number, type: 'tsumo' | 'ron'): { ok: boolean; yaku: Yaku[]; total: number } {
+  const p = s.players[player];
+  const hand = type === 'ron' || !p.hand.includes(tile) ? [...p.hand.filter((t) => t !== tile), tile] : p.hand;
+  if (!isComplete(hand, s.ctx.tiles, need(s, p))) return { ok: false, yaku: [], total: 0 };
+  const yaku = evaluate(s, player, type, tile);
+  return { ok: s.cfg.shibari === false || hasRealYaku(yaku), yaku, total: yakuTotal(yaku) };
 }
 
 function canPon(s: GameState, player: number, tile: number): boolean {
@@ -255,8 +303,11 @@ export function step(prev: GameState, a: Action, deck: Deck, weights?: Weights):
       const quiz = s.quiz!;
       const ok = a.choice === quiz.correct;
       s.quiz = null;
+      p.streak = ok ? (p.streak ?? 0) + 1 : 0;
       if (!ok) {
         p.misses++;
+        p.totalMisses = (p.totalMisses ?? 0) + 1;
+        p.missed = [...(p.missed ?? []), quiz.tile];
         s.events.push({ t: 'miss', p: a.player, tile: quiz.tile, purpose: quiz.purpose });
       }
       if (quiz.purpose === 'draw') {
@@ -300,6 +351,7 @@ export function step(prev: GameState, a: Action, deck: Deck, weights?: Weights):
       if (p.riichi != null && a.tile !== s.drawn) bad();
       if (a.riichi) {
         if (!riichiDiscards(s, a.player).includes(a.tile)) bad();
+        p.chase = s.players.some((q, i) => i !== a.player && q.riichi != null);
         p.riichi = p.turns;
         p.riichiTile = a.tile;
         p.score -= RIICHI_COST;
