@@ -268,7 +268,10 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     return () => clearTimeout(id);
   }, [winKey]);
   const cutin = winKey !== null && cutinDone !== winKey && !feedback ? game.result! : null;
-  const result = game.phase === 'roundEnd' && !feedback && !cutin ? game.result! : null;
+  // 続けて、和了った手牌を卓の上に倒して見せる
+  const [shownDown, setShownDown] = useState<string | null>(null);
+  const showdown = winKey !== null && !cutin && !feedback && shownDown !== winKey ? game.result! : null;
+  const result = game.phase === 'roundEnd' && !feedback && !cutin && !showdown ? game.result! : null;
   const ranking = game.phase === 'gameEnd' ? game.players.map((p, i) => ({ i, score: p.score })).sort((a, b) => b.score - a.score) : null;
 
   const at = (k: number) => (ME + k) % game.players.length;
@@ -343,6 +346,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       {seat(at(1), 'right')}
 
       <div className="felt">
+        {showdown && <Showdown result={showdown} game={game} tiles={tiles} families={families} name={names[showdown.winner!]} from={showdown.from !== undefined ? names[showdown.from] : null} onDone={() => setShownDown(winKey)} />}
         {river(at(2), 'top', 12)}
         {river(at(3), 'left', 9)}
         <div className="console">
@@ -572,6 +576,57 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 和了った手牌を、面子・雀頭ごとに卓の上へ倒して見せる */
+function Showdown({ result, game, tiles, families, name, from, onDone }: { result: RoundResult; game: GameState; tiles: Tile[]; families: Families; name: string; from: string | null; onDone: () => void }) {
+  const p = game.players[result.winner!];
+  const win = result.winTile!;
+  const hand = p.hand.includes(win) ? p.hand : [...p.hand, win];
+  const byFam = new Map<number, number[]>();
+  for (const t of hand) byFam.set(tiles[t].fam, [...(byFam.get(tiles[t].fam) ?? []), t]);
+  const blocks: { ids: number[]; fam: number; pon?: boolean }[] = [];
+  for (const [fam, ids] of byFam) {
+    // 同じ組が 5 枚以上あるときは、面子 + 雀頭に分ける
+    const rest = [...ids];
+    while (rest.length > 3) blocks.push({ ids: rest.splice(0, 3), fam });
+    blocks.push({ ids: rest, fam });
+  }
+  blocks.sort((a, b) => b.ids.length - a.ids.length);
+  blocks.push(...p.melds.map((ids) => ({ ids, fam: tiles[ids[0]].fam, pon: true })));
+  let n = 0;
+  return (
+    <div className="showdown" onClick={onDone}>
+      <div className="head">
+        <span>
+          <b>{name}</b> の{result.type === 'tsumo' ? 'ツモ' : 'ロン'}
+          {from && <small>{from} から</small>}
+        </span>
+        <button className="go" onClick={onDone}>
+          点数へ
+        </button>
+      </div>
+      <div className="blocks">
+        {blocks.map((b, k) => (
+          <div key={k} className={`blk ${b.ids.length === 2 ? 'pair' : ''}`}>
+            <div className="row">
+              {b.ids.map((t) => (
+                <span key={t} className={`slot ${t === win ? 'win' : ''}`} style={{ animationDelay: `${n++ * 0.06}s` }}>
+                  <TileView tile={tiles[t]} families={families} showGroup />
+                  <small>{tiles[t].def.answer}</small>
+                </span>
+              ))}
+            </div>
+            <span className="cap">
+              {b.pon ? 'ポン・' : ''}
+              {b.ids.length === 2 ? '雀頭・' : ''}
+              {families[b.fam].label}
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
