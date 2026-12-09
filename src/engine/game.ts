@@ -91,7 +91,7 @@ export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: 
     dora: 0,
     events: [],
   };
-  if (cfg.mode === 'coop') s.team = { score: 0, target: COOP_TARGET_PER_ROUND * cfg.rounds, lives: COOP_LIVES };
+  if (cfg.mode === 'coop') s.team = newTeam(cfg);
   startRound(s, deck, weights);
   return s;
 }
@@ -116,7 +116,7 @@ function startRound(s: GameState, deck: Deck, weights?: Weights): void {
   }
   // ドラは局の組から 1 つ。裏ドラは状態に置かず、リーチで和了った時に引く（先に分からないように）
   s.dora = randInt(s, s.ctx.families.length);
-  if (isCoop(s)) team(s).lives = COOP_LIVES;
+  if (isCoop(s)) team(s).lives = s.cfg.coopLives ?? COOP_LIVES;
   // 山は 1 人あたり turnLimit 巡ぶんだけ使う（残りは使わない牌）
   s.wall.length = Math.min(s.wall.length, s.players.length * turnLimit(s.cfg.melds));
   s.turn = s.dealer;
@@ -157,9 +157,13 @@ export function isCoop(s: GameState): boolean {
   return s.cfg.mode === 'coop';
 }
 
+function newTeam(cfg: GameConfig): CoopTeam {
+  return { score: 0, target: (cfg.coopTargetPerRound ?? COOP_TARGET_PER_ROUND) * cfg.rounds, lives: cfg.coopLives ?? COOP_LIVES };
+}
+
 /** 協力戦の組（古い状態に無ければ作る） */
 function team(s: GameState): CoopTeam {
-  return (s.team ??= { score: 0, target: COOP_TARGET_PER_ROUND * s.cfg.rounds, lives: COOP_LIVES });
+  return (s.team ??= newTeam(s.cfg));
 }
 
 function coopResult(s: GameState): RoundResult['coop'] {
@@ -350,8 +354,8 @@ export function step(prev: GameState, a: Action, deck: Deck, weights?: Weights):
         p.totalMisses = (p.totalMisses ?? 0) + 1;
         p.missed = [...(p.missed ?? []), quiz.tile];
         s.events.push({ t: 'miss', p: a.player, tile: quiz.tile, purpose: quiz.purpose });
-        // 協力戦: 誤答で組の許しが 1 減り、尽きたら流局
-        if (isCoop(s) && --team(s).lives <= 0) {
+        // 協力戦: 人間の誤答で組の許しが 1 減り、尽きたら流局（CPU の誤答では減らない。人の暗記で勝負が決まるように）
+        if (isCoop(s) && !s.cfg.players[a.player].isCpu && --team(s).lives <= 0) {
           team(s).lives = 0;
           drawRound(s);
           break;

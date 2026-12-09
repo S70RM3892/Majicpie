@@ -11,6 +11,8 @@ export interface SimStats {
   tiers: number[];
   /** 性格ごと: 席の数・和了・平均順位の和・点の和 */
   styles: Record<string, { seats: number; seatRounds: number; wins: number; winPts: number; rankSum: number; scoreSum: number }>;
+  /** 協力戦だけ: 対局数・成功数・組の得点の和・誤答の許しが尽きた流局 */
+  coop?: { games: number; cleared: number; scoreSum: number; wiped: number };
 }
 
 function lcg(seed: number): () => number {
@@ -31,15 +33,20 @@ export interface SimOptions {
   seed?: number;
   skill?: number;
   shibari?: boolean;
+  mode?: GameConfig['mode'];
+  coopLives?: number;
 }
 
 /** CPU 同士で games 回対局して集計する */
 export function simulate(deck: Deck, o: SimOptions): SimStats {
-  const { melds, styles, games, rounds = 4, seed = 1, skill = 0.85, shibari = true } = o;
+  const { melds, styles, games, rounds = 4, seed = 1, skill = 0.85, shibari = true, mode } = o;
   const st: SimStats = { rounds: 0, draws: 0, totals: [], yaku: {}, tiers: [0, 0, 0, 0], styles: {} };
+  if (mode === 'coop') st.coop = { games: 0, cleared: 0, scoreSum: 0, wiped: 0 };
   for (let g = 0; g < games; g++) {
     const seats = styles.map((_, i) => styles[(i + g) % styles.length]);
     const cfg: GameConfig = { melds, rounds, shibari, players: seats.map((style, i) => ({ name: `P${i}`, isCpu: true, skill, style })) };
+    if (mode) cfg.mode = mode;
+    if (o.coopLives) cfg.coopLives = o.coopLives;
     const random = lcg(seed * 7919 + g * 104729);
     let s = createGame(deck, cfg, seed * 31 + g);
     let guard = 0;
@@ -49,6 +56,7 @@ export function simulate(deck: Deck, o: SimOptions): SimStats {
         const r = s.result!;
         st.rounds++;
         if (r.type === 'draw') st.draws++;
+        if (r.coop && r.coop.lives === 0) st.coop!.wiped++;
         else {
           st.totals.push(r.total);
           st.tiers[r.tier]++;
@@ -65,6 +73,11 @@ export function simulate(deck: Deck, o: SimOptions): SimStats {
         continue;
       }
       s = step(s, cpuAction(s, random), deck);
+    }
+    if (s.team) {
+      st.coop!.games++;
+      st.coop!.scoreSum += s.team.score;
+      if (s.team.score >= s.team.target) st.coop!.cleared++;
     }
     const scores = s.players.map((p) => p.score);
     seats.forEach((style, i) => {
@@ -92,6 +105,11 @@ export function summarize(st: SimStats): string {
       ` 2000 未満 ${((t.filter((x) => x < 2000).length / Math.max(1, wins)) * 100).toFixed(1)}%` +
       ` tier ${st.tiers.join('/')}`,
   ];
+  if (st.coop)
+    lines.push(
+      `  協力戦: 成功 ${st.coop.cleared}/${st.coop.games} 組の得点の平均 ${(st.coop.scoreSum / Math.max(1, st.coop.games)).toFixed(0)}` +
+        ` 許しが尽きた局 ${((st.coop.wiped / Math.max(1, st.rounds)) * 100).toFixed(1)}%`,
+    );
   for (const [k, o] of Object.entries(st.styles))
     lines.push(
       `  ${k}: 和了率 ${((o.wins / Math.max(1, o.seatRounds)) * 100).toFixed(1)}%` +

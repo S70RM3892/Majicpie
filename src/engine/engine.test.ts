@@ -579,6 +579,8 @@ describe('協力戦', () => {
     expect('team' in createGame(decks.english, cfg(2, 3), 1)).toBe(false);
     const s = createGame(decks.english, coop(2, 3), 1);
     expect(s.team).toEqual({ score: 0, target: 24000, lives: 5 });
+    const t = createGame(decks.english, { ...coop(2, 2), coopLives: 8, coopTargetPerRound: 5000 }, 1);
+    expect(t.team).toEqual({ score: 0, target: 10000, lives: 8 });
   });
 
   it('ロンは無く、点のやりとりもリーチ棒も無く、和了の点が組に入る。局ごとに許しが戻る', () => {
@@ -586,7 +588,8 @@ describe('協力戦', () => {
     let riichi = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const random = seeded(seed);
-      let s = createGame(decks.english, coop(2, 3), seed);
+      // 誤答の許しが尽きにくいよう、正答率を高めにする
+      let s = createGame(decks.english, coop(2, 3, 0.95), seed);
       let sum = 0;
       for (let i = 0; i < 20000 && s.phase !== 'gameEnd'; i++) {
         if (s.phase === 'roundEnd') {
@@ -617,8 +620,18 @@ describe('協力戦', () => {
     expect(riichi).toBeGreaterThan(0);
   });
 
-  it('誤答のたびに許しが減り、0 で流局', () => {
+  it('CPU の誤答では許しが減らない', () => {
     let s = createGame(decks.english, coop(3, 2), 7);
+    while (s.phase !== 'quiz') s = step(s, cpuAction(s, seeded(1)), decks.english);
+    const q = s.quiz!;
+    s = step(s, { type: 'answer', player: q.player, choice: (q.correct + 1) % 4 }, decks.english);
+    expect(s.team!.lives).toBe(5);
+  });
+
+  it('人間の誤答のたびに許しが減り、0 で流局', () => {
+    const c = coop(3, 2);
+    c.players = c.players.map((p) => ({ ...p, isCpu: false }));
+    let s = createGame(decks.english, c, 7);
     const deck = decks.english;
     let misses = 0;
     while (s.phase !== 'roundEnd') {

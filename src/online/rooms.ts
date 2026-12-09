@@ -11,6 +11,8 @@ export interface RoomConfig {
   cpuStyle?: 'mix' | 'gachi' | 'roman' | 'zako';
   /** 1 役しばり */
   shibari?: boolean;
+  /** 協力戦（全員で目標の点を目指す） */
+  mode?: 'versus' | 'coop';
 }
 
 const MIX = ['gachi', 'roman', 'zako'] as const;

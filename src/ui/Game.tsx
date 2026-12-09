@@ -428,7 +428,8 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const ended = game.phase === 'gameEnd';
   useEffect(() => {
     if (!ended || spectate) return;
-    const rank = game.players.filter((p) => p.score > me.score).length + 1;
+    // 協力戦は順位が無い。成功を 1 位、失敗を最下位として記録する
+    const rank = game.team ? (game.team.score >= game.team.target ? 1 : game.players.length) : game.players.filter((p) => p.score > me.score).length + 1;
     reward({ t: 'game', rank, players: game.players.length, online: !!idleMs });
     if (rank === 1) fx('bigwin');
   }, [ended]);
@@ -538,6 +539,16 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
                 ドラ <Emblem fam={game.dora} /> {showGroups && families[game.dora]?.label}
               </span>
             )}
+            {game.team && (
+              <span className="teamLine">
+                協力 {game.team.score.toLocaleString()} / {game.team.target.toLocaleString()}
+                <span className="lives">
+                  {Array.from({ length: cfg.coopLives ?? 5 }, (_, k) => (
+                    <i key={k} className={k < game.team!.lives ? 'on' : ''} />
+                  ))}
+                </span>
+              </span>
+            )}
             {game.pot > 0 && (
               <span className="pot">
                 <i className="stick" />
@@ -566,7 +577,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
               {tenpai && <span className="tenpai">聴牌{waitLabels.length > 0 && `　待ち ${waitLabels.join('・')}`}</span>}
               {inRiichi && <span className="tenpai">リーチ中</span>}
               {reaching ? (
-                <span className="hint">光っている牌を捨てるとリーチ。以後は手を変えられない。和了で +1000、1000 点を場に出す</span>
+                <span className="hint">光っている牌を捨てるとリーチ。以後は手を変えられない。和了で +1000{game.team ? '' : '、1000 点を場に出す'}</span>
               ) : peek !== null ? (
                 <span className="hint">{tiles[peek].def.face}</span>
               ) : sel ? (
@@ -710,7 +721,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           <div className="modal result">
             <h2>
               {result.type === 'draw' ? (
-                '流局'
+                result.coop && result.coop.lives === 0 ? '誤答が重なって流局' : '流局'
               ) : (
                 <>
                   <Avatar src={avatars?.[result.winner!]} name={names[result.winner!]} cpu={cfg.players[result.winner!].isCpu} />
@@ -721,7 +732,15 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
             </h2>
             <div className="cols">
               {result.yaku.length > 0 && <YakuReveal key={roundKey} result={result} />}
-              <ul className="scores">
+              {result.coop && (
+                <div className={`coopBox ${result.coop.cleared ? 'cleared' : ''}`}>
+                  <b>
+                    {result.coop.score.toLocaleString()} / {result.coop.target.toLocaleString()}
+                  </b>
+                  <span>{result.coop.cleared ? '目標に届いた' : `あと ${(result.coop.target - result.coop.score).toLocaleString()} 点`}</span>
+                </div>
+              )}
+              <ul className={`scores ${result.coop ? 'hidden' : ''}`}>
                 {game.players.map((p, i) => (
                   <li key={i}>
                     <Avatar src={avatars?.[i]} name={names[i]} cpu={cfg.players[i].isCpu} />
@@ -760,8 +779,16 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       {ranking && !missDrill && (
         <div className="overlay">
           <div className="modal result">
-            <h2>終局</h2>
-            <ul className="scores rank">
+            <h2>{game.team ? (game.team.score >= game.team.target ? '協力戦 成功' : '協力戦 失敗') : '終局'}</h2>
+            {game.team && (
+              <div className={`coopBox ${game.team.score >= game.team.target ? 'cleared' : ''}`}>
+                <b>
+                  {game.team.score.toLocaleString()} / {game.team.target.toLocaleString()}
+                </b>
+                <span>{game.team.score >= game.team.target ? '全員で目標に届いた' : '誤答を減らせば届く。まちがえた牌を特訓する'}</span>
+              </div>
+            )}
+            <ul className={`scores rank ${game.team ? 'hidden' : ''}`}>
               {ranking.map((r, k) => (
                 <li key={r.i} className={k === 0 ? 'first' : ''}>
                   <i>{k + 1}</i>

@@ -28,7 +28,8 @@ function newGame(config: RoomConfig, seats: Seat[]) {
     melds: config.melds,
     rounds: config.rounds,
     shibari: config.shibari ?? true,
-    players: seats.map((s, i) => ({ name: s.name, isCpu: s.uid === null, skill: s.uid === null ? config.skill : 1, style: s.uid === null ? cpuStyleOf(config.cpuStyle, i) : undefined })),
+    mode: config.mode ?? 'versus',
+    players: seats.map((s, i) => ({ name: s.name, isCpu: s.uid === null, skill: s.uid === null ? (config.mode === 'coop' ? Math.max(0.9, config.skill) : config.skill) : 1, style: s.uid === null ? cpuStyleOf(config.cpuStyle, i) : undefined })),
   };
   return pack(createGame(decks[config.deck], cfg, crypto.getRandomValues(new Int32Array(1))[0]));
 }

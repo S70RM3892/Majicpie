@@ -31,9 +31,10 @@ interface Settings {
   showGroups: boolean;
   cpuStyle: 'mix' | 'gachi' | 'roman' | 'zako';
   shibari: boolean;
+  mode: 'versus' | 'coop';
 }
 
-const DEFAULTS: Settings = { deck: 'english', melds: 3, rounds: 4, skill: 0.8, showGroups: true, cpuStyle: 'mix', shibari: true };
+const DEFAULTS: Settings = { deck: 'english', melds: 3, rounds: 4, skill: 0.8, showGroups: true, cpuStyle: 'mix', shibari: true, mode: 'versus' };
 const KEY = 'majicpie.settings.v1';
 
 const STYLE_NAME = { gachi: 'ガチ', roman: 'ロマン', zako: '雑魚' } as const;
@@ -220,7 +221,7 @@ function Screens() {
   const due = useMemo(() => dueCount(deck.id), [deck, playing, page]);
   const misses = useMemo(() => todayMisses(deck.id), [deck, playing, page]);
 
-  const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill, cpuStyle: settings.cpuStyle, shibari: settings.shibari };
+  const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill, cpuStyle: settings.cpuStyle, shibari: settings.shibari, mode: settings.mode };
   if (page === 'book') return <Textbook deckKey={settings.deck} melds={settings.melds} yaku={YAKU} onExit={home} />;
   if (page === 'drill') return <Drill deckKey={settings.deck} onExit={home} />;
   if (page === 'missDrill') return <Drill deckKey={settings.deck} faces={misses} title="今日まちがえた牌の特訓" onExit={home} />;
@@ -234,9 +235,10 @@ function Screens() {
       melds: settings.melds,
       rounds: settings.rounds,
       shibari: settings.shibari,
+      mode: settings.mode,
       players: [
         { name: profile.name.trim() || 'あなた', isCpu: false, skill: 1, weak: [...weakFaces(deck.id)].slice(0, 60) },
-        ...['CPU 南', 'CPU 西', 'CPU 北'].map((name, k) => ({ name: `${name}（${STYLE_NAME[cpuStyleOf(settings.cpuStyle, k)]}）`, isCpu: true, skill: settings.skill, style: cpuStyleOf(settings.cpuStyle, k) })),
+        ...['CPU 南', 'CPU 西', 'CPU 北'].map((name, k) => ({ name: `${name}（${STYLE_NAME[cpuStyleOf(settings.cpuStyle, k)]}）`, isCpu: true, skill: settings.mode === 'coop' ? Math.max(0.9, settings.skill) : settings.skill, style: cpuStyleOf(settings.cpuStyle, k) })),
       ],
     };
     return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} art={profile.art ?? null} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => tryPlay(() => setPlaying(playing + 1))} />;
@@ -367,6 +369,17 @@ function Screens() {
             ] as [DeckKey, string][]
           }
           onChange={(v) => set({ deck: v })}
+        />
+        <h2>遊び方</h2>
+        <Choice
+          value={settings.mode}
+          options={
+            [
+              ['versus', '対戦'],
+              ['coop', '協力（全員で目標の点を目指す）'],
+            ] as [Settings['mode'], string][]
+          }
+          onChange={(v) => set({ mode: v })}
         />
         <h2>手牌</h2>
         <Choice
@@ -500,6 +513,7 @@ function Screens() {
           <li>対局は横画面で行う。和了すると、設定した画像のカットインが出る。</li>
           <li>聴牌したらリーチできる（ポンしていないとき）。1000 点を場に出し、手を変えられなくなる代わりに、役が付く。</li>
           <li>役は {YAKU.length} 種類。刻印の色や形をそろえる、同じ組を集める、正解を続ける、などで点が大きく伸びる。一覧は教科書にある。</li>
+          <li>協力戦: 全員が仲間。ロンは無く、和了の点を足して目標（1 局あたり 8000 点）を目指す。人間の誤答 5 回でその局は流れる。</li>
           <li>1 役しばり: 「和了」と「ドラ」以外の役が 1 つ無いと和了れない（設定で外せる）。</li>
           <li>スキンは「定着スタンプ」でだけ開く。スタンプは、期限の来た牌を思い出せて段階が上がったときにだけ増える（勝ち負けやログインでは増えない）。</li>
           <li>対局は 1 日 {prefs.dailyGames > 0 ? `${prefs.dailyGames} 局まで` : '何局でも'}（今日 {gamesToday()} 局）。23 時からは始められない。どちらも便利設定で変えられる。</li>

@@ -16,7 +16,7 @@ import { evaluate, hasRealYaku } from './yaku';
 export const ROMAN_BY_MELDS: Record<number, { commit: number; gap: number; pon: number; cheap: number; skip: number; lateSkip: number }> = {
   2: { commit: 0.5, gap: 2, pon: 0, cheap: 9000, skip: 0.9, lateSkip: 0.2 },
   3: { commit: 0.55, gap: 2, pon: 1, cheap: 0, skip: 0, lateSkip: 0 },
-  4: { commit: 0.55, gap: 2, pon: 1, cheap: 5000, skip: 0.5, lateSkip: 0.3 },
+  4: { commit: 0.55, gap: 2, pon: 1, cheap: 5000, skip: 0.3, lateSkip: 0.1 },
 };
 /** 狙いの牌だけの手の遠さの重み（1 より大きいと、普通の遠さが同じなら狙いを優先し、狙いが 1 枚近づくなら普通の 1 枚を譲る） */
 const ROMAN_FOCUS = 1.5;

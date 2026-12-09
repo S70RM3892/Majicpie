@@ -60,6 +60,10 @@ export interface GameConfig {
   shibari?: boolean;
   /** 'coop': 全員が 1 つの組として山に挑む協力戦。無指定は 'versus' */
   mode?: 'versus' | 'coop';
+  /** 協力戦: 1 局の誤答の許し。無指定は 5 */
+  coopLives?: number;
+  /** 協力戦: 1 局あたりの目標点（目標 = これ × rounds）。無指定は 8000 */
+  coopTargetPerRound?: number;
 }
 
 export interface Player {
