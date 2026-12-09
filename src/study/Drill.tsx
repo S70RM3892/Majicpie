@@ -240,7 +240,7 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
       <button className="quit" onClick={phase === 'play' ? stop : onExit}>
         {phase === 'play' ? '× やめる' : '← 戻る'}
       </button>
-      {phase === 'setup' && <Setup {...{ key, setKey, prefs, update, info, families, ix, start }} />}
+      {phase === 'setup' && <Setup {...{ dk: key, setKey, prefs, update, info, families, ix, start }} />}
       {phase === 'play' && ses && q && <Play {...{ ix, q, ans, sel, ses, toggle, answer, next }} />}
       {phase === 'done' && ses && <Result {...{ ix, ses, deckId: deck.id, start, again: () => setPhase('setup'), onExit }} />}
     </main>
@@ -267,7 +267,7 @@ export function Pips({ stage }: { stage: number }) {
 }
 
 function Setup(props: {
-  key: DeckKey;
+  dk: DeckKey;
   setKey: (k: DeckKey) => void;
   prefs: DrillPrefs;
   update: (p: DrillPrefs) => void;
@@ -293,7 +293,7 @@ function Setup(props: {
             <h2>デッキ</h2>
             <div className="choice">
               {DECKS.map(([k, label]) => (
-                <button key={k} className={k === props.key ? 'on' : ''} onClick={() => props.setKey(k)}>
+                <button key={k} className={k === props.dk ? 'on' : ''} onClick={() => props.setKey(k)}>
                   {label}
                 </button>
               ))}

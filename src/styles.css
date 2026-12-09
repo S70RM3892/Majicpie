@@ -535,3 +535,12 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
   html.colorSafe .tile.small .emblem { height: 9px; }
   html.colorSafe .tile.small.mini .emblem { height: 7px; }
 }
+
+/* ── ホームのログイン ───────────────────────── */
+.login { display: flex; flex-direction: column; gap: 8px; }
+.login > .dim { margin: 0 6px; color: #fff; }
+.login section input { margin-bottom: 10px; }
+.login section .row { display: flex; gap: 10px; flex-wrap: wrap; }
+.login section .row > * { flex: 1; }
+.account { margin: -8px 4px; display: flex; align-items: center; gap: 12px; color: #fff; font-size: 14px; }
+.account button { padding: 3px 12px; font-size: 12px; box-shadow: 0 3px 0 var(--edge); }

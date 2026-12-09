@@ -3,10 +3,10 @@ import { decks } from '../data/decks';
 import { createGame, step } from '../engine/game';
 import type { Action, GameConfig } from '../engine/types';
 import { nameProblem, passphraseProblem } from '../online/account';
-import { currentAccount, fetchArts, fetchProfiles, pushProfile, signIn, signOut, signUp, type Account } from '../online/client';
+import { fetchArts, fetchProfiles, signIn, signOut, signUp, type Account } from '../online/client';
 import { createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, watchRoom, type Member, type Room, type RoomConfig, type Seat } from '../online/rooms';
 import { pack, unpack } from '../online/serialize';
-import { loadProfile, saveProfile, type Profile } from '../profile';
+import { loadProfile, type Profile } from '../profile';
 import { Avatar } from './Avatar';
 import { Backdrop } from './Backdrop';
 import { Game } from './Game';
@@ -28,40 +28,12 @@ function newGame(config: RoomConfig, seats: Seat[]) {
   return pack(createGame(decks[config.deck], cfg, crypto.getRandomValues(new Int32Array(1))[0]));
 }
 
-export function Online({ config, showGroups, onExit }: { config: RoomConfig; showGroups: boolean; onExit: () => void }) {
-  const [account, setAccount] = useState<Account | null | undefined>(undefined);
+export function Online({ config, showGroups, account, onAccount, onExit }: { config: RoomConfig; showGroups: boolean; account: Account | null | undefined; onAccount: (a: Account | null) => void; onExit: () => void }) {
   const [room, setRoom] = useState<Room | null>(null);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    currentAccount()
-      .then(setAccount)
-      .catch(() => setAccount(null));
-  }, []);
-
-  // ログインしたら、名前とアイコンをサーバーと合わせる。この端末で設定済みならそれを送り、未設定ならサーバーのものを使う。
-  const [displayName, setDisplayName] = useState('');
-  useEffect(() => {
-    if (!account) return;
-    const local = loadProfile();
-    if (local && (local.name.trim() || local.avatar)) {
-      const mine = { name: local.name.trim() || account.name, avatar: local.avatar, art: local.art ?? null };
-      setDisplayName(mine.name);
-      pushProfile(account.id, mine).catch((e) => setError(message(e)));
-    } else {
-      setDisplayName(account.name);
-      fetchProfiles([account.id])
-        .then((ps) => {
-          const p = ps[account.id];
-          if (!p) return pushProfile(account.id, { name: account.name, avatar: null });
-          // 一枚絵は大きいので別に読む
-          void fetchArts([account.id]).then((a) => saveProfile({ ...p, art: a[account.id] ?? null }));
-          setDisplayName(p.name);
-        })
-        .catch((e) => setError(message(e)));
-    }
-  }, [account]);
-  const player = account && { ...account, name: displayName || account.name };
+  const setAccount = onAccount;
+  // 表示名は、ホームで設定した名前（無ければアカウントの名前）
+  const player = account && { ...account, name: loadProfile()?.name.trim() || account.name };
 
   const back = (
     <button className="start alt" onClick={onExit}>
@@ -109,7 +81,7 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
   );
 }
 
-function AuthForm({ onDone }: { onDone: (a: Account) => void }) {
+export function AuthForm({ onDone }: { onDone: (a: Account) => void }) {
   const [name, setName] = useState('');
   const [pass, setPass] = useState('');
   const [error, setError] = useState('');

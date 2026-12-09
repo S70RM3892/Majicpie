@@ -8,7 +8,8 @@ import { weakItems, weightsFor } from './stats';
 import { Avatar } from './ui/Avatar';
 import { Backdrop } from './ui/Backdrop';
 import { Cutin, Game } from './ui/Game';
-import { Online } from './ui/Online';
+import { currentAccount, fetchArts, fetchProfiles, pushProfile, signOut, type Account } from './online/client';
+import { AuthForm, Online } from './ui/Online';
 import { Textbook } from './ui/Textbook';
 
 interface Settings {
@@ -63,6 +64,35 @@ export function App() {
     const id = setTimeout(() => setTryCutin(0), 3000);
     return () => clearTimeout(id);
   }, [tryCutin]);
+  // アカウント: ログインはホームで行う。通信対戦とランキングで使う。
+  const [account, setAccount] = useState<Account | null | undefined>(undefined);
+  useEffect(() => {
+    currentAccount()
+      .then(setAccount)
+      .catch(() => setAccount(null));
+  }, []);
+  // ログインしたら、名前と絵をサーバーと合わせる。この端末で設定済みならそれを送り、未設定ならサーバーのものを使う。
+  useEffect(() => {
+    if (!account) return;
+    const local = loadProfile();
+    if (local && (local.name.trim() || local.avatar)) {
+      pushProfile(account.id, { name: local.name.trim() || account.name, avatar: local.avatar, art: local.art ?? null }).catch((e: Error) => setProfileError(e.message));
+      return;
+    }
+    fetchProfiles([account.id])
+      .then(async (ps) => {
+        const p = ps[account.id];
+        if (!p) {
+          setProfile({ name: account.name, avatar: null });
+          return pushProfile(account.id, { name: account.name, avatar: null });
+        }
+        // 一枚絵は大きいので別に読む
+        const arts = await fetchArts([account.id]).catch(() => ({}) as Record<string, string | null>);
+        setProfile({ ...p, art: arts[account.id] ?? null });
+      })
+      .catch((e: Error) => setProfileError(e.message));
+  }, [account?.id]);
+
   // 画面全体に効く設定は <html> のクラスで切り替える
   const prefs = usePrefs();
   useEffect(() => {
@@ -106,7 +136,7 @@ export function App() {
 
   const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill };
   if (book) return <Textbook deckKey={settings.deck} melds={settings.melds} onExit={() => setBook(false)} />;
-  if (online) return <Online config={roomConfig} showGroups={settings.showGroups} onExit={() => setOnline(false)} />;
+  if (online) return <Online config={roomConfig} showGroups={settings.showGroups} account={account} onAccount={setAccount} onExit={() => setOnline(false)} />;
   if (playing > 0) {
     const cfg: GameConfig = {
       melds: settings.melds,
@@ -130,6 +160,18 @@ export function App() {
           ))}
         </span>
       </h1>
+      {account === null && (
+        <div className="login">
+          <AuthForm onDone={setAccount} />
+          <p className="dim">ログインすると、友達との通信対戦とランキングが使える。CPU との対局と特訓は、ログインなしでも遊べる。</p>
+        </div>
+      )}
+      {account && (
+        <p className="account">
+          <b>{account.name}</b> でログイン中
+          <button onClick={() => signOut().then(() => setAccount(null))}>ログアウト</button>
+        </p>
+      )}
       <section className="me">
         <div className={`artBox ${profile.art ? '' : 'empty'}`} onClick={pickFocus}>
           {profile.art ? (
@@ -228,7 +270,14 @@ export function App() {
         <button className="start" onClick={() => setPlaying(1)}>
           CPU と対局
         </button>
-        <button className="start alt" onClick={() => setOnline(true)}>
+        <button
+          className="start alt"
+          onClick={() => {
+            // 名前と絵を変えていたら、対戦相手に見えるようサーバーへ送ってから入る
+            if (account) pushProfile(account.id, { name: profile.name.trim() || account.name, avatar: profile.avatar, art: profile.art ?? null }).catch(() => undefined);
+            setOnline(true);
+          }}
+        >
           友達とオンライン対戦
         </button>
         <button className="start book" onClick={() => setBook(true)}>

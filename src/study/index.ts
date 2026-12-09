@@ -1,22 +1,28 @@
-// 暗記（特訓）の接続口。この export の名前と型は変えないこと。中身は study 担当が実装する。
-import type { ReactElement } from 'react';
-import type { DeckKey } from '../data/decks';
+// 暗記（特訓）の接続口。この export の名前と型は変えないこと。
+import { decks } from '../data/decks';
+import type { Deck } from '../engine/types';
+import { countDue, masteryOf } from './srs';
+import { cardsOf } from './store';
+import './study.css';
 
-/** 特訓の画面 */
-export function Drill(props: { deckKey: DeckKey; onExit: () => void }): ReactElement | null {
-  void props;
-  return null;
+/** 特訓の画面。families（組の id）を渡すと、その組の牌だけで特訓する */
+export { Drill, Pips } from './Drill';
+export { cardsOf } from './store';
+
+/** id からデッキを引く。英単語は B2 以上の版も同じ id なので、全部入りの方を使う */
+function deckById(deckId: string): Deck | undefined {
+  return Object.values(decks).find((d) => d.id === deckId);
 }
 
 /** 組ごとの習熟度（0〜1）。教科書とホームで使う。 */
 export function mastery(deckId: string, familyId: string): number {
-  void deckId;
-  void familyId;
-  return 0;
+  const fam = deckById(deckId)?.families.find((f) => f.id === familyId);
+  return fam ? masteryOf(fam.members.map((m) => m.face), cardsOf(deckId)) : 0;
 }
 
 /** 今日やるべき復習の数 */
 export function dueCount(deckId: string): number {
-  void deckId;
-  return 0;
+  const deck = deckById(deckId);
+  if (!deck) return 0;
+  return countDue(deck.families.flatMap((f) => f.members.map((m) => m.face)), cardsOf(deckId), Date.now());
 }
