@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { decks, type DeckKey } from './data/decks';
 import { createGame, step } from './engine/game';
 import type { Deck, GameConfig } from './engine/types';
-import { fileToAvatar, loadProfile, saveProfile, type Profile } from './profile';
+import { artToAvatar, fileToArt, loadProfile, saveProfile, type Profile } from './profile';
 import { weakItems, weightsFor } from './stats';
 import { Avatar } from './ui/Avatar';
-import { Game } from './ui/Game';
+import { Cutin, Game } from './ui/Game';
 import { Online } from './ui/Online';
 
 interface Settings {
@@ -41,10 +41,10 @@ function Choice<T>({ value, options, onChange }: { value: T; options: [T, string
 }
 
 /** 端末 1 台で CPU と打つ対局 */
-function LocalGame({ deck, cfg, avatar, showGroups, onExit, onRestart }: { deck: Deck; cfg: GameConfig; avatar: string | null; showGroups: boolean; onExit: () => void; onRestart: () => void }) {
+function LocalGame({ deck, cfg, avatar, art, showGroups, onExit, onRestart }: { deck: Deck; cfg: GameConfig; avatar: string | null; art: string | null; showGroups: boolean; onExit: () => void; onRestart: () => void }) {
   const weights = useMemo(() => weightsFor(deck), [deck]);
   const [game, setGame] = useState(() => createGame(deck, cfg, Date.now() % 2147483647, weights));
-  return <Game deck={deck} game={game} apply={(a) => setGame((g) => step(g, a, deck, weights))} me={0} avatars={[avatar, null, null, null]} showGroups={showGroups} drive canAdvance onExit={onExit} onRestart={onRestart} />;
+  return <Game deck={deck} game={game} apply={(a) => setGame((g) => step(g, a, deck, weights))} me={0} avatars={[avatar, null, null, null]} arts={[art, null, null, null]} showGroups={showGroups} drive canAdvance onExit={onExit} onRestart={onRestart} />;
 }
 
 export function App() {
@@ -53,16 +53,34 @@ export function App() {
   const [online, setOnline] = useState(false);
   const [profile, setProfileState] = useState<Profile>(() => loadProfile() ?? { name: '', avatar: null });
   const [profileError, setProfileError] = useState('');
+  const [tryCutin, setTryCutin] = useState(0);
+  useEffect(() => {
+    if (!tryCutin) return;
+    const id = setTimeout(() => setTryCutin(0), 3000);
+    return () => clearTimeout(id);
+  }, [tryCutin]);
   const setProfile = (p: Profile) => {
     setProfileState(p);
     saveProfile(p);
   };
-  const pickAvatar = (file: File | undefined) => {
+  const fail = (e: Error) => setProfileError(e.message);
+  /** 画像を選ぶと、カットイン用の一枚絵と、そこから切り出した丸アイコンの両方を作る */
+  const pickArt = (file: File | undefined) => {
     if (!file) return;
     setProfileError('');
-    fileToAvatar(file)
-      .then((avatar) => setProfile({ ...profile, avatar }))
-      .catch((e: Error) => setProfileError(e.message));
+    const focus: [number, number] = [0.5, 0.4];
+    fileToArt(file)
+      .then(async (art) => setProfile({ ...profile, art, focus, avatar: await artToAvatar(art, focus) }))
+      .catch(fail);
+  };
+  /** 一枚絵の上を押した位置を、丸アイコンの中心にする */
+  const pickFocus = (e: MouseEvent<HTMLDivElement>) => {
+    if (!profile.art) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const focus: [number, number] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+    artToAvatar(profile.art, focus)
+      .then((avatar) => setProfile({ ...profile, focus, avatar }))
+      .catch(fail);
   };
   const set = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
@@ -87,34 +105,56 @@ export function App() {
         ...['CPU 南', 'CPU 西', 'CPU 北'].map((name) => ({ name, isCpu: true, skill: settings.skill })),
       ],
     };
-    return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
+    return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} art={profile.art ?? null} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => setPlaying(playing + 1)} />;
   }
 
   return (
     <main className="home">
-      <h1>
-        Majicpie <small>受験麻雀</small>
+      <h1 className="logo">
+        Majicpie<small>受験麻雀</small>
       </h1>
-      <section>
+      <section className="me">
+        <div className={`artBox ${profile.art ? '' : 'empty'}`} onClick={pickFocus}>
+          {profile.art ? (
+            <>
+              <img src={profile.art} alt="" />
+              <i className="focus" style={{ left: `${(profile.focus?.[0] ?? 0.5) * 100}%`, top: `${(profile.focus?.[1] ?? 0.4) * 100}%` }} />
+              <span className="tip">和了のカットインに出る絵。押した位置が丸アイコンになる</span>
+            </>
+          ) : (
+            <span>和了のカットインに出す画像を選ぶ（横長の絵がおすすめ）</span>
+          )}
+        </div>
         <div className="profile">
           <Avatar src={profile.avatar} name={profile.name || 'あなた'} />
           <div className="fields">
             <input type="text" value={profile.name} maxLength={16} placeholder="名前（16 文字まで）" onChange={(e) => setProfile({ ...profile, name: e.target.value })} />
-            <div>
+            <div className="row">
               <label className="file">
-                アイコン画像を選ぶ
-                <input type="file" accept="image/*" onChange={(e) => pickAvatar(e.target.files?.[0])} />
+                画像を選ぶ
+                <input type="file" accept="image/*" onChange={(e) => pickArt(e.target.files?.[0])} />
               </label>
-              {profile.avatar && (
-                <button style={{ marginLeft: 8 }} onClick={() => setProfile({ ...profile, avatar: null })}>
-                  消す
-                </button>
-              )}
+              {profile.art && <button onClick={() => setProfile({ ...profile, art: null, avatar: null })}>消す</button>}
+              <button className="tryCutin" onClick={() => setTryCutin(tryCutin + 1)}>
+                カットインを試す
+              </button>
             </div>
-            {profileError && <span className="dim">{profileError}</span>}
+            {profileError && <span className="error">{profileError}</span>}
           </div>
         </div>
       </section>
+
+      {tryCutin > 0 && (
+        <Cutin
+          key={tryCutin}
+          result={{ type: tryCutin % 2 ? 'ron' : 'tsumo', winner: 0, yaku: [], total: 3000, deltas: [] }}
+          name={profile.name.trim() || 'あなた'}
+          art={profile.art}
+          avatar={profile.avatar}
+          cpu={false}
+          onDone={() => setTryCutin(0)}
+        />
+      )}
 
       <section>
         <h2>牌</h2>
@@ -183,7 +223,7 @@ export function App() {
           <li>{settings.deck === 'chemistry' ? '組は「同じ性質・同じ分類の物質」。' : '組は「同じ概念の語（同義語・派生語）」。'}</li>
           <li>ツモるたびに 4 択の問題が出る。間違えると、その牌はツモ切りになる。</li>
           <li>ポン・ロンも、その牌の問題に正解しないと成立しない。</li>
-          <li>対局は横画面で行う。和了すると、自分のアイコンのカットインが出る。</li>
+          <li>対局は横画面で行う。和了すると、設定した画像のカットインが出る。</li>
           <li>役: 和了 1000 / ツモ 500 / 門前 1000 / 全問正解 500 / 速攻 500。</li>
           <li>間違えた牌を含む組は、次の対局から出やすくなる。</li>
         </ul>

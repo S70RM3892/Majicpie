@@ -3,7 +3,7 @@ import { decks } from '../data/decks';
 import { createGame, step } from '../engine/game';
 import type { Action, GameConfig } from '../engine/types';
 import { nameProblem, passphraseProblem } from '../online/account';
-import { currentAccount, fetchProfiles, pushProfile, signIn, signOut, signUp, type Account } from '../online/client';
+import { currentAccount, fetchArts, fetchProfiles, pushProfile, signIn, signOut, signUp, type Account } from '../online/client';
 import { createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, watchRoom, type Member, type Room, type RoomConfig, type Seat } from '../online/rooms';
 import { pack, unpack } from '../online/serialize';
 import { loadProfile, saveProfile, type Profile } from '../profile';
@@ -44,7 +44,7 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
     if (!account) return;
     const local = loadProfile();
     if (local && (local.name.trim() || local.avatar)) {
-      const mine = { name: local.name.trim() || account.name, avatar: local.avatar };
+      const mine = { name: local.name.trim() || account.name, avatar: local.avatar, art: local.art ?? null };
       setDisplayName(mine.name);
       pushProfile(account.id, mine).catch((e) => setError(message(e)));
     } else {
@@ -53,7 +53,8 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
         .then((ps) => {
           const p = ps[account.id];
           if (!p) return pushProfile(account.id, { name: account.name, avatar: null });
-          saveProfile(p);
+          // 一枚絵は大きいので別に読む
+          void fetchArts([account.id]).then((a) => saveProfile({ ...p, art: a[account.id] ?? null }));
           setDisplayName(p.name);
         })
         .catch((e) => setError(message(e)));
@@ -70,7 +71,7 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
   if (account === null)
     return (
       <main className="home online">
-        <h1>オンライン対戦</h1>
+        <h1 className="logo">オンライン対戦</h1>
         <AuthForm onDone={setAccount} />
         {back}
       </main>
@@ -89,7 +90,7 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
     );
   return (
     <main className="home online">
-      <h1>オンライン対戦</h1>
+      <h1 className="logo">オンライン対戦</h1>
       <section>
         <h2>アカウント</h2>
         <p>
@@ -171,6 +172,7 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
   const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState('');
   const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const [arts, setArts] = useState<Record<string, string | null>>({});
   const roomRef = useRef(room);
   const sending = useRef(false);
   const setRoom = (r: Room) => {
@@ -207,7 +209,12 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
     fetchProfiles(uids.split(','))
       .then(setProfiles)
       .catch(() => {});
-  }, [uids]);
+    // カットインの一枚絵は、対局が始まってから読む
+    if (room.status === 'playing')
+      fetchArts(uids.split(','))
+        .then(setArts)
+        .catch(() => {});
+  }, [uids, room.status]);
 
   /** 手元を先に書き換えてから送る。他の人に先を越されていたら、サーバーの状態に合わせ直す。 */
   const push = (patch: Parameters<typeof pushRoom>[1]) => {
@@ -270,6 +277,7 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
         canAdvance={isHost}
         title={`部屋 ${room.code}`}
         avatars={room.seats.map((s) => (s.uid ? profiles[s.uid]?.avatar ?? null : null))}
+        arts={room.seats.map((s) => (s.uid ? arts[s.uid] ?? null : null))}
         onExit={exit}
         onRestart={() => push({ state: newGame(room.config, room.seats) })}
       />
@@ -284,7 +292,7 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
 
   return (
     <main className="home online">
-      <h1>部屋</h1>
+      <h1 className="logo">部屋</h1>
       <section>
         <h2>部屋コード（友達に伝える）</h2>
         <p className="code">{room.code}</p>

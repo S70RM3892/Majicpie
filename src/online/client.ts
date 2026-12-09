@@ -52,7 +52,7 @@ export async function signOut(): Promise<void> {
 export async function pushProfile(uid: string, p: Profile): Promise<void> {
   const { error } = await getClient()
     .from('mj_profiles')
-    .upsert({ user_id: uid, name: p.name.trim().slice(0, 16) || '名無し', avatar: p.avatar, updated_at: new Date().toISOString() });
+    .upsert({ user_id: uid, name: p.name.trim().slice(0, 16) || '名無し', avatar: p.avatar, art: p.art ?? null, updated_at: new Date().toISOString() });
   if (error) throw new Error(`プロフィールの保存: ${error.message}`);
 }
 
@@ -61,4 +61,12 @@ export async function fetchProfiles(uids: string[]): Promise<Record<string, Prof
   const { data, error } = await getClient().from('mj_profiles').select('user_id,name,avatar').in('user_id', uids);
   if (error) throw new Error(`プロフィールの取得: ${error.message}`);
   return Object.fromEntries(((data ?? []) as { user_id: string; name: string; avatar: string | null }[]).map((r) => [r.user_id, { name: r.name, avatar: r.avatar }]));
+}
+
+/** カットイン用の一枚絵（大きいので、対局が始まるときだけ読む） */
+export async function fetchArts(uids: string[]): Promise<Record<string, string | null>> {
+  if (uids.length === 0) return {};
+  const { data, error } = await getClient().from('mj_profiles').select('user_id,art').in('user_id', uids);
+  if (error) throw new Error(`画像の取得: ${error.message}`);
+  return Object.fromEntries(((data ?? []) as { user_id: string; art: string | null }[]).map((r) => [r.user_id, r.art]));
 }
