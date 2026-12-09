@@ -157,7 +157,7 @@ export function App() {
       {tryCutin > 0 && (
         <Cutin
           key={tryCutin}
-          result={{ type: tryCutin % 2 ? 'ron' : 'tsumo', winner: 0, yaku: [], total: 3000, deltas: [] }}
+          result={{ type: tryCutin % 2 ? 'ron' : 'tsumo', winner: 0, yaku: [], total: 3000, deltas: [], tier: 0 }}
           name={profile.name.trim() || 'あなた'}
           art={profile.art}
           avatar={profile.avatar}

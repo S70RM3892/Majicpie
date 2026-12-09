@@ -65,3 +65,9 @@ export function weakFaces(deckId: string): Set<string> {
   const recs = load()[deckId] ?? {};
   return new Set(Object.keys(recs).filter((face) => debt(recs[face]) > 0));
 }
+
+/** 牌ごとの苦手度（誤答 1 回は正答 2 回で帳消し）。教科書の並べ替えに使う */
+export function faceDebts(deckId: string): Map<string, number> {
+  const recs = load()[deckId] ?? {};
+  return new Map(Object.entries(recs).map(([face, r]) => [face, debt(r)]));
+}

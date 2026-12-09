@@ -33,11 +33,16 @@ export interface Tile {
   def: TileDef;
 }
 
+/** CPU の性格。gachi=勝ちに行く roman=高い役を狙う zako=雑 */
+export type CpuStyle = 'gachi' | 'roman' | 'zako';
+
 export interface PlayerConfig {
   name: string;
   isCpu: boolean;
   /** CPU がクイズに正解する確率 */
   skill: number;
+  /** CPU の性格。無指定は 'gachi' */
+  style?: CpuStyle;
 }
 
 export interface GameConfig {
@@ -45,6 +50,10 @@ export interface GameConfig {
   melds: number;
   rounds: number;
   players: PlayerConfig[];
+  /** 開始の点。無指定は 25000 */
+  startScore?: number;
+  /** true: 「和了」「ドラ」「裏ドラ」以外の役が 1 つ以上ないと和了れない。無指定は true */
+  shibari?: boolean;
 }
 
 export interface Player {
@@ -59,6 +68,18 @@ export interface Player {
   riichi: number | null;
   /** リーチを宣言して捨てた牌 */
   riichiTile: number | null;
+  /** 連続正解数（局をまたいで続く。誤答で 0） */
+  streak: number;
+  /** この対局で和了った回数 */
+  wins: number;
+  /** この局で誤答した牌の id（リベンジ・克服の役に使う） */
+  missed?: number[];
+  /** この対局を通した誤答数（ノーミス完走に使う） */
+  totalMisses?: number;
+  /** 他の人のリーチの後にリーチした（追っかけ） */
+  chase?: boolean;
+  /** 続けて和了った回数（今の連荘。和了るたびに +1、他の人の和了・流局で 0） */
+  run?: number;
 }
 
 export type QuizPurpose = 'draw' | 'pon' | 'ron';
@@ -74,7 +95,14 @@ export interface Quiz {
 
 export interface Yaku {
   name: string;
+  /** 加点（倍率だけの役は 0） */
   pts: number;
+  /** 倍率。合計 = (pts の和) × (mult の積) */
+  mult?: number;
+  /** 0=基本 1=良い 2=ロマン 3=役満級。演出の強さに使う */
+  tier: 0 | 1 | 2 | 3;
+  /** 条件の説明（1 行） */
+  desc: string;
 }
 
 export interface RoundResult {
@@ -85,6 +113,12 @@ export interface RoundResult {
   yaku: Yaku[];
   total: number;
   deltas: number[];
+  /** 役の最大の tier（流局は 0） */
+  tier: number;
+  /** この局のドラの組 */
+  dora?: number;
+  /** 裏ドラの組（リーチで和了ったときだけ） */
+  uraDora?: number;
 }
 
 export type GameEvent =
@@ -123,6 +157,10 @@ export interface GameState {
   result: RoundResult | null;
   /** 場に出ているリーチ棒の点（供託）。次に和了った人が取る */
   pot: number;
+  /** この局のドラの組（ctx.families の添字） */
+  dora: number;
+  /** この局の裏ドラの組。リーチで和了ったときだけ見せる */
+  ura?: number;
   events: GameEvent[];
 }
 

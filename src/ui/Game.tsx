@@ -2,11 +2,15 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Backdrop } from './Backdrop';
 import { cpuAction, timeoutAction } from '../engine/ai';
 import { decks, type DeckKey } from '../data/decks';
-import { canTsumo, pendingPlayer, playerDistance, riichiDiscards } from '../engine/game';
+import { bestDiscards, canTsumo, pendingPlayer, playerDistance, riichiDiscards } from '../engine/game';
 import { waits } from '../engine/hand';
 import type { Action, Deck, GameEvent, GameState, RoundResult, Tile, TileDef } from '../engine/types';
+import { Banner, Combo, fx, YakuReveal } from '../fx';
+import { reward } from '../meta';
+import { usePrefs } from '../settings';
 import { record } from '../stats';
 import { Avatar } from './Avatar';
+import { PrefsPanel } from './PrefsPanel';
 import { Textbook } from './Textbook';
 
 interface Props {
@@ -84,6 +88,8 @@ function TileView({
   small,
   mini,
   reach,
+  hinted,
+  meaning,
   selected,
   marked,
   onClick,
@@ -96,14 +102,17 @@ function TileView({
   marked?: boolean;
   mini?: boolean;
   reach?: boolean;
+  hinted?: boolean;
+  meaning?: boolean;
   onClick?: () => void;
 }) {
   const len = tile.def.face.length;
-  const cls = ['tile', small && 'small', mini && 'mini', reach && 'reach', selected && 'selected', marked && 'marked', /^[\x20-\x7e]+$/.test(tile.def.face) ? (len > 11 ? 'xlong' : len > 9 ? 'long' : len > 7 ? 'mid' : '') : len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
+  const cls = ['tile', small && 'small', mini && 'mini', reach && 'reach', hinted && 'hinted', selected && 'selected', marked && 'marked', /^[\x20-\x7e]+$/.test(tile.def.face) ? (len > 11 ? 'xlong' : len > 9 ? 'long' : len > 7 ? 'mid' : '') : len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
   return (
     <button className={cls} onClick={onClick} disabled={!onClick}>
       {showGroup && <Emblem fam={tile.fam} />}
       {!(mini && showGroup) && <span className="face">{mini ? [...tile.def.face][0] : tile.def.face}</span>}
+      {meaning && !small && <span className="mean">{tile.def.answer}</span>}
       {showGroup && !small && <span className="group">{families[tile.fam].label}</span>}
     </button>
   );
@@ -189,6 +198,11 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   /** リーチの宣言牌を選んでいる最中 */
   const [reaching, setReaching] = useState(false);
   const [book, setBook] = useState(false);
+  const [gear, setGear] = useState(false);
+  const prefs = usePrefs();
+  /** 連続正解（この端末の表示用） */
+  const [combo, setCombo] = useState(0);
+  const [banner, setBanner] = useState<{ kind: 'riichi' | 'pon' | 'tenpai'; text: string; sub?: string; key: number } | null>(null);
   const compact = useCompact();
 
   const names = cfg.players.map((p) => p.name);
@@ -210,9 +224,19 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     if (text.length > 0) setNotice(text[text.length - 1]!);
     // 席の横に出す吹き出し
     for (const e of game.events) {
-      if (e.t === 'riichi') setCallout({ p: e.p, text: 'リーチ', bad: false, key: Date.now() });
-      if (e.t === 'pon') setCallout({ p: e.p, text: 'ポン', bad: false, key: Date.now() });
+      if (e.t === 'riichi') {
+        setCallout({ p: e.p, text: 'リーチ', bad: false, key: Date.now() });
+        setBanner({ kind: 'riichi', text: 'リーチ', sub: names[e.p], key: Date.now() });
+        fx('riichi');
+      }
+      if (e.t === 'pon') {
+        setCallout({ p: e.p, text: 'ポン', bad: false, key: Date.now() });
+        setBanner({ kind: 'pon', text: 'ポン', sub: names[e.p], key: Date.now() });
+        fx('pon');
+      }
       if (e.t === 'miss') setCallout({ p: e.p, text: 'ミス', bad: true, key: Date.now() });
+      if (e.t === 'discard') fx('discard', { power: e.p === ME ? 0.6 : 0.3 });
+      if (e.t === 'exhausted') fx('drawGame');
     }
     // 再戦が始まったら、間違えた牌の一覧を空にする
     if (prevPhase.current === 'gameEnd' && game.phase !== 'gameEnd') setMissed([]);
@@ -228,9 +252,10 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   // CPU の手番を進める。自分の解答の結果を見せている間は止める。
   useEffect(() => {
     if (!drive || feedback || pending === null || !cfg.players[pending].isCpu) return;
-    const id = setTimeout(() => applyRef.current(cpuAction(game)), game.phase === 'quiz' ? 250 : 600);
+    const speed = { fast: 0.4, normal: 1, slow: 1.8 }[prefs.cpuSpeed];
+    const id = setTimeout(() => applyRef.current(cpuAction(game)), (game.phase === 'quiz' ? 250 : 600) * speed);
     return () => clearTimeout(id);
-  }, [game, feedback, drive]);
+  }, [game, feedback, drive, prefs.cpuSpeed]);
 
   // 通信対戦: 操作待ちが長く続いたら、誰かが代わりに進める（同時に送っても、先に届いた 1 つだけが通る）
   useEffect(() => {
@@ -249,10 +274,16 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
 
   // 正解の表示は自動で閉じる
   useEffect(() => {
-    if (!feedback?.ok) return;
-    const id = setTimeout(() => setFeedback(null), 750);
+    if (!feedback || (!feedback.ok && !prefs.autoNext)) return;
+    const id = setTimeout(() => setFeedback(null), feedback.ok ? 750 : 2200);
     return () => clearTimeout(id);
-  }, [feedback]);
+  }, [feedback, prefs.autoNext]);
+
+  useEffect(() => {
+    if (!banner) return;
+    const id = setTimeout(() => setBanner(null), 1500);
+    return () => clearTimeout(id);
+  }, [banner]);
 
   const quiz = game.phase === 'quiz' && game.quiz!.player === ME && !feedback ? game.quiz! : null;
   const answer = (choice: number) => {
@@ -260,10 +291,27 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     const tile = tiles[q.tile];
     const ok = choice === q.correct;
     record(deck.id, tile.def.face, ok);
+    const streak = ok ? combo + 1 : 0;
+    setCombo(streak);
+    fx(ok ? (streak >= 3 ? 'combo' : 'correct') : 'wrong', { text: String(streak), power: Math.min(1, 0.4 + streak / 20) });
+    reward({ t: 'quiz', ok, streak });
     if (!ok) setMissed((m) => (m.includes(tile.def) ? m : [...m, tile.def]));
     setFeedback({ def: tile.def, ok, chosen: q.choices[choice], label: families[tile.fam].label, purpose: q.purpose });
     apply({ type: 'answer', player: ME, choice });
   };
+
+  // 問題の制限時間: 時間切れは誤答として扱う
+  const quizKey = quiz ? `${game.round}.${quiz.tile}.${quiz.purpose}` : null;
+  const answerRef = useRef(answer);
+  answerRef.current = answer;
+  useEffect(() => {
+    if (!quizKey || prefs.quizSeconds <= 0) return;
+    const id = setTimeout(() => {
+      const q = game.quiz!;
+      answerRef.current((q.correct + 1) % q.choices.length);
+    }, prefs.quizSeconds * 1000);
+    return () => clearTimeout(id);
+  }, [quizKey, prefs.quizSeconds]);
 
   const myAct = game.phase === 'act' && game.turn === ME && !feedback;
   const myClaim = game.phase === 'claim' && game.claims[0].player === ME && !feedback ? game.claims[0] : null;
@@ -292,11 +340,16 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       return;
     }
     if (inRiichi) return setSelected(t);
-    if (myAct && selected === t) apply({ type: 'discard', player: ME, tile: t });
-    else setSelected(t);
+    if (myAct && (selected === t || prefs.tapDiscard === 'single')) apply({ type: 'discard', player: ME, tile: t });
+    else {
+      setSelected(t);
+      fx('select', { power: 0.2 });
+    }
   };
 
-  const view = (t: number, opts: { small?: boolean; mini?: boolean; reach?: boolean; onClick?: () => void; marked?: boolean } = {}) => (
+  // アシスト: 和了に一番近づく捨て牌に印を付ける
+  const hintTiles = prefs.assist !== 'off' && myAct && !inRiichi && !reaching && !canTsumo(game, ME) ? bestDiscards(game, ME) : [];
+  const view = (t: number, opts: { small?: boolean; mini?: boolean; reach?: boolean; hinted?: boolean; meaning?: boolean; onClick?: () => void; marked?: boolean } = {}) => (
     <TileView key={t} tile={tiles[t]} families={families} showGroup={showGroups} selected={selected === t} {...opts} />
   );
 
@@ -313,6 +366,28 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const [shownDown, setShownDown] = useState<string | null>(null);
   const showdown = winKey !== null && !cutin && !feedback && shownDown !== winKey ? game.result! : null;
   const result = game.phase === 'roundEnd' && !feedback && !cutin && !showdown ? game.result! : null;
+  useEffect(() => {
+    if (!showdown || !prefs.autoNext) return;
+    const id = setTimeout(() => setShownDown(winKey), 3500);
+    return () => clearTimeout(id);
+  }, [showdown, prefs.autoNext]);
+  // 局と対局の終わりに、ごほうびを 1 回だけ渡す
+  const roundKey = game.phase === 'roundEnd' ? `${game.round}:${game.result!.type}:${game.result!.winner}:${game.result!.winTile}` : null;
+  useEffect(() => {
+    if (!roundKey) return;
+    const r = game.result!;
+    const won = r.winner === ME;
+    const tier = (r as { tier?: number }).tier ?? 0;
+    reward({ t: 'round', won, total: won ? r.total : 0, yaku: won ? r.yaku.map((y) => y.name) : [], tier: won ? tier : 0 });
+    if (r.winner !== undefined && !won && r.deltas[ME] < 0) fx('lose');
+  }, [roundKey]);
+  const ended = game.phase === 'gameEnd';
+  useEffect(() => {
+    if (!ended) return;
+    const rank = game.players.filter((p) => p.score > me.score).length + 1;
+    reward({ t: 'game', rank, players: game.players.length, online: !!idleMs });
+    if (rank === 1) fx('bigwin');
+  }, [ended]);
   const ranking = game.phase === 'gameEnd' ? game.players.map((p, i) => ({ i, score: p.score })).sort((a, b) => b.score - a.score) : null;
 
   const at = (k: number) => (ME + k) % game.players.length;
@@ -490,8 +565,8 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
                 {m.map((t) => view(t, { small: true }))}
               </span>
             ))}
-            {hand.map((t) => view(t, { onClick: () => tapTile(t), marked: reaching && reachTiles.includes(t) }))}
-            {drawn !== null && <span className="drawn">{view(drawn, { onClick: () => tapTile(drawn), marked: reaching && reachTiles.includes(drawn) })}</span>}
+            {hand.map((t) => view(t, { onClick: () => tapTile(t), marked: reaching && reachTiles.includes(t), hinted: hintTiles.includes(t), meaning: prefs.showMeaning }))}
+            {drawn !== null && <span className="drawn">{view(drawn, { onClick: () => tapTile(drawn), marked: reaching && reachTiles.includes(drawn), hinted: hintTiles.includes(drawn), meaning: prefs.showMeaning })}</span>}
           </div>
         </div>
       </div>
@@ -504,6 +579,13 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           <Textbook deckKey={(Object.keys(decks) as DeckKey[]).find((k) => decks[k].id === deck.id) ?? 'english'} melds={cfg.melds} onExit={() => setBook(false)} />
         </div>
       )}
+
+      <button className="quit gearBtn" onClick={() => setGear(true)}>
+        設定
+      </button>
+      {gear && <PrefsPanel onClose={() => setGear(false)} />}
+      <Combo n={combo} />
+      {banner && <Banner key={banner.key} kind={banner.kind} text={banner.text} sub={banner.sub} />}
 
       <div className="rotate">
         画面を横向きにしてください
@@ -524,6 +606,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       {quiz && (
         <div className="overlay">
           <div className="modal quiz">
+            {prefs.quizSeconds > 0 && <i key={`${game.round}.${quiz.tile}.${quiz.purpose}`} className="timer quizTimer" style={{ animationDuration: `${prefs.quizSeconds}s` }} />}
             <div className="ask">
               <span className={`tag ${quiz.purpose}`}>{PURPOSE[quiz.purpose]}</span>
               <span>{quiz.prompt}</span>
@@ -579,20 +662,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
               )}
             </h2>
             <div className="cols">
-              {result.yaku.length > 0 && (
-                <ul className="yaku">
-                  {result.yaku.map((y, k) => (
-                    <li key={y.name} style={{ animationDelay: `${k * 0.12}s` }}>
-                      <span>{y.name}</span>
-                      <b>{y.pts}</b>
-                    </li>
-                  ))}
-                  <li className="total" style={{ animationDelay: `${result.yaku.length * 0.12}s` }}>
-                    <span>計</span>
-                    <b>{result.total}</b>
-                  </li>
-                </ul>
-              )}
+              {result.yaku.length > 0 && <YakuReveal key={roundKey} result={result} />}
               <ul className="scores">
                 {game.players.map((p, i) => (
                   <li key={i}>
