@@ -200,9 +200,12 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       burst(x, y, n(4, L, 2), { speed: [60, 160], size: [2.5, 4.5], life: [0.25, 0.4], colors: [P.paper, fxc[1]], g: 200, drag: 4, shapes: [Shape.Square, Shape.Diamond] });
       break;
     case 'discard':
-      burst(x, y, n(6, L, 2), { speed: [90, 220], size: [3, 5], life: [0.3, 0.45], colors: [P.paper, fxc[0], P.ink], g: 300, drag: 4, shapes: [Shape.Square, Shape.Tri] });
-      ring(x, y, P.paper, 26, 0.22, 5);
-      vibrate(8);
+      // 捨てた牌の場所で小さく。自分の打牌だけ輪と振動を付ける
+      burst(x, y, n(4 + 8 * pw, L, 2), { speed: [70, 150 + 160 * pw], size: [2.5, 4 + 2 * pw], life: [0.25, 0.42], colors: [P.paper, fxc[0], P.ink], g: 300, drag: 4, shapes: [Shape.Square, Shape.Tri] });
+      if (pw >= 0.5) {
+        ring(x, y, P.paper, 34, 0.24, 6);
+        vibrate(8);
+      }
       break;
     case 'select':
       burst(x, y, n(3, L, 1), { speed: [60, 140], size: [2.5, 4], life: [0.2, 0.32], colors: [fxc[2]], g: 0, drag: 5, shapes: [Shape.Diamond] });
@@ -211,6 +214,7 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       sfxN = num(opts.text);
       burst(x, y, n(20 * (0.6 + 0.4 * pw), L, 4), { speed: [260, 560], size: [5, 10], life: [0.5, 0.85], colors: [fxc[2], P.paper, fxc[0], P.green], angle: -Math.PI / 2, spread: 2.2 });
       ring(x, y, P.paper, 70, 0.35, 9);
+      ring(x, y, P.green, 110, 0.45, 5, 0.06);
       vibrate(15);
       break;
     }
@@ -221,6 +225,8 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       burst(x, y, n(Math.min(100, 20 + c * 4), L, 5), { speed: [300, 600 + c * 12], size: [4, 8 + Math.min(c, 20) * 0.2], life: [0.6, 1.1], colors: cols, angle: -Math.PI / 2, spread: 2.6, shapes: [Shape.Star, Shape.Diamond, Shape.Tri] });
       ring(x, y, cols[0], 80 + Math.min(c, 30) * 4, 0.4, 12);
       if (c >= 10) ring(x, y, cols[1], 130 + c * 3, 0.55, 8, 0.08);
+      // 5 の倍数は節目: 下の両隅から紙吹雪
+      if (c % 5 === 0) cannons(n(Math.min(50, 12 + c), L, 3), cols, 0.05);
       if (c >= 20 && L.motion) plane({ kind: 'wipe', color: cols[0], color2: cols[1], dur: 0.4, alpha: 0.85 });
       if (text && /^\d+$/.test(text.trim())) text = `${c} 連続!`;
       sh(L, c >= 10 ? 6 : 0, 200);
@@ -232,26 +238,67 @@ export function run(name: FxName, opts: FxOpts = {}): void {
       sh(L, 7, 260);
       vibrate([40, 30, 40]);
       break;
-    case 'pon':
-      burst(x, y, n(40, L, 6), { speed: [300, 750], size: [5, 10], life: [0.45, 0.8], colors: [P.orange, P.yellow, P.paper, P.ink], drag: 3 });
-      ring(x, y, P.orange, 120, 0.35, 14);
-      ring(x, y, P.ink, 170, 0.42, 6, 0.05);
-      sh(L, 9, 240);
-      vibrate(30);
+    case 'pon': {
+      const k = 0.5 + 0.5 * pw;
+      // 取った牌の場所から席へ、粒が吸い寄せられる
+      if (opts.fromX !== undefined && opts.fromY !== undefined) {
+        const fx0 = opts.fromX;
+        const fy0 = opts.fromY;
+        for (let i = 0; i < n(16 * k, L, 3); i++) {
+          const p = particle();
+          if (!p) break;
+          const life = rnd(0.16, 0.26);
+          p.x = fx0 + rnd(-26, 26); p.y = fy0 + rnd(-18, 18);
+          p.vx = (x - p.x) / life; p.vy = (y - p.y) / life;
+          p.g = 0; p.drag = 0; p.life = life; p.size = rnd(4, 8);
+          p.shape = pick([Shape.Square, Shape.Diamond]); p.color = pick([P.orange, P.yellow, P.paper]);
+          p.vr = rnd(-8, 8);
+        }
+        ring(fx0, fy0, P.paper, 40, 0.22, 6);
+      }
+      const d = opts.fromX !== undefined ? 0.2 : 0;
+      burst(x, y, n(46 * k, L, 6), { speed: [300, 520 + 300 * pw], size: [5, 8 + 3 * pw], life: [0.45, 0.85], colors: [P.orange, P.yellow, P.paper, P.ink], drag: 3, delay: d });
+      burst(x, y, n(10 * k, L, 2), { speed: [120, 260], size: [9, 14], life: [0.5, 0.8], colors: [P.orange, P.paper], drag: 3.4, g: 600, shapes: [Shape.Square], delay: d });
+      ring(x, y, P.orange, 70 + 60 * pw, 0.35, 14, d);
+      ring(x, y, P.ink, 100 + 80 * pw, 0.42, 6, d + 0.05);
+      if (pw >= 1) ring(x, y, P.yellow, 240, 0.55, 5, d + 0.1);
+      sh(L, 4 + 7 * pw, 240, d * 1000);
+      if (pw >= 1) vibrate(30);
       break;
-    case 'riichi':
-      if (L.motion) plane({ kind: 'wipe', color: P.coral, color2: P.yellow, dur: 0.5, alpha: 0.92 });
+    }
+    case 'riichi': {
+      // 色の帯が画面を横切り、宣言した席から柱が立つ
+      if (L.motion) plane({ kind: 'wipe', color: P.coral, color2: P.yellow, dur: 0.5, alpha: pw >= 1 ? 0.92 : 0.7 });
       burst(x, y, n(55, L, 8), { speed: [320, 820], size: [5, 11], life: [0.5, 0.9], colors: [P.coral, P.yellow, P.paper], drag: 2.6, delay: 0.12 });
       ring(x, y, P.coral, 160, 0.45, 16, 0.12);
       ring(x, y, P.yellow, 230, 0.55, 8, 0.18);
-      sh(L, 11, 320, 120);
-      vibrate([20, 40, 60]);
+      ring(x, y, P.paper, 320, 0.7, 5, 0.26);
+      emitter({
+        dur: 0.7, rate: 110 * L.mul, delay: 0.15,
+        spawn: (p) => {
+          p.shape = pick([Shape.Diamond, Shape.Tri, Shape.Star]);
+          p.color = pick([P.coral, P.yellow, P.paper]);
+          p.x = x + rnd(-22, 22); p.y = y + rnd(-10, 10);
+          p.vx = rnd(-40, 40); p.vy = rnd(-760, -360);
+          p.g = 500; p.drag = 1.2; p.size = rnd(4, 9); p.life = rnd(0.6, 1); p.vr = rnd(-7, 7);
+        },
+      });
+      sh(L, 6 + 6 * pw, 320, 120);
+      vibrate(pw >= 1 ? [20, 40, 60] : 20);
       break;
-    case 'tenpai':
-      burst(x, y, n(40, L, 6), { speed: [160, 420], size: [4, 8], life: [0.7, 1.2], colors: [P.yellow, P.paper, P.teal], g: -120, drag: 2.4, shapes: [Shape.Star, Shape.Diamond] });
-      ring(x, y, P.paper, 140, 0.45, 10);
+    }
+    case 'tenpai': {
+      // 自分の手牌の幅いっぱいに、星が立ちのぼる
+      const half = Math.min(w * 0.3, 320);
+      for (let i = -2; i <= 2; i++) {
+        burst(x + (i * half) / 2, y, n(12, L, 2), { speed: [200, 480], size: [4, 8], life: [0.7, 1.2], colors: [P.yellow, P.paper, P.teal], g: -160, drag: 2.4, angle: -Math.PI / 2, spread: 1.2, shapes: [Shape.Star, Shape.Diamond], delay: Math.abs(i) * 0.07 });
+      }
+      ring(x, y, P.paper, 150, 0.45, 10);
+      ring(x, y, P.teal, 230, 0.6, 6, 0.1);
+      sh(L, 5, 200);
       vibrate([15, 30, 15]);
       break;
+    }
     case 'win':
       if (L.motion) {
         plane({ kind: 'wipe', color: fxc[0], color2: fxc[2], dur: 0.45, alpha: 0.9 });

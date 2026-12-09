@@ -17,6 +17,9 @@ export interface FxOpts {
   /** 画面上の位置（px）。無ければ中央 */
   x?: number;
   y?: number;
+  /** 粒が飛んでくる元の位置（ポンで取った牌の場所など） */
+  fromX?: number;
+  fromY?: number;
   /** 0〜1。強さ（粒の数・揺れの大きさ） */
   power?: number;
   /** combo の数など、演出に出す文字 */

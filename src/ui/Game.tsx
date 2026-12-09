@@ -6,7 +6,7 @@ import { emblemOf } from '../engine/emblem';
 import { bestDiscards, canTsumo, pendingPlayer, playerDistance, riichiDiscards, winPreview } from '../engine/game';
 import { waits } from '../engine/hand';
 import type { Action, Deck, GameEvent, GameState, RoundResult, Tile, TileDef } from '../engine/types';
-import { Banner, Combo, fx, YakuReveal } from '../fx';
+import { Banner, Combo, fx, fxAt, YakuReveal } from '../fx';
 import { reward } from '../meta';
 import { usePrefs } from '../settings';
 import { answerCard, Drill, todayMisses } from '../study';
@@ -50,6 +50,19 @@ interface Feedback {
 
 type Families = GameState['ctx']['families'];
 const POSITIONS = ['bottom', 'right', 'top', 'left'] as const;
+
+// 最後に押した場所。正解・誤答・選択の演出を、押した指の下から出す
+const lastTap = { x: 0, y: 0, at: -1e9 };
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', (e) => {
+    lastTap.x = e.clientX;
+    lastTap.y = e.clientY;
+    lastTap.at = performance.now();
+  }, { capture: true, passive: true });
+}
+function tapAt(fallback: Element | null | undefined): { x?: number; y?: number } {
+  return performance.now() - lastTap.at < 800 ? { x: lastTap.x, y: lastTap.y } : fxAt(fallback);
+}
 const PURPOSE = { draw: 'ツモ', pon: 'ポン', ron: 'ロン' } as const;
 const CUTIN_MS = 3000;
 /** 席の色（東から順に） */
@@ -238,32 +251,50 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     applyAction(a);
   };
   const prevPhase = useRef(game.phase);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // 演出を出す場所: その人の席・副露・いま捨てた牌
+  const posOf = (p: number) => POSITIONS[(p - ME + game.players.length) % game.players.length];
+  const seatEl = (p: number) => rootRef.current?.querySelector(p === ME ? '.seat.me .portrait' : `.seat.${posOf(p)} .portrait`);
+  const meldEl = (p: number) => rootRef.current?.querySelector(p === ME ? '.mine .melds > :last-child' : `.seat.${posOf(p)} .melds > :last-child`);
+  const riverEl = (p: number) => rootRef.current?.querySelector(`.river.${posOf(p)} .fulls > :last-child`) ?? seatEl(p);
   const applyRef = useRef(apply);
   applyRef.current = apply;
 
+  // 同じ出来事を 2 回演出しない。通信対戦では、同じ局面が何度も届く（自分の操作の反響・再取得・観戦の定期取得）。
+  const eventSig = `${game.round}|${game.rng}|${game.wall.length}|${game.phase}|${game.turn}|${game.claims.length}|${game.quiz?.tile ?? ''}|${game.players.map((p) => `${p.hand.length}.${p.discards.length}.${p.melds.length}`).join(',')}|${JSON.stringify(game.events)}`;
+  const seenSig = useRef(eventSig);
   useEffect(() => {
-    const text = game.events.map((e) => describe(e, names)).filter(Boolean);
-    if (text.length > 0) setNotice(text[text.length - 1]!);
-    // 席の横に出す吹き出し
-    for (const e of game.events) {
-      if (e.t === 'riichi') {
-        setCallout({ p: e.p, text: 'リーチ', bad: false, key: Date.now() });
-        setBanner({ kind: 'riichi', text: 'リーチ', sub: names[e.p], key: Date.now() });
-        fx('riichi');
+    const fresh = seenSig.current !== eventSig;
+    seenSig.current = eventSig;
+    if (fresh) {
+      const text = game.events.map((e) => describe(e, names)).filter(Boolean);
+      if (text.length > 0) setNotice(text[text.length - 1]!);
+      for (const e of game.events) {
+        const mine = 'p' in e && e.p === ME;
+        if (e.t === 'riichi') {
+          setCallout({ p: e.p, text: 'リーチ', bad: false, key: Date.now() });
+          setBanner({ kind: 'riichi', text: 'リーチ', sub: names[e.p], key: Date.now() });
+          fx('riichi', { ...fxAt(seatEl(e.p)), power: mine ? 1 : 0.6 });
+        }
+        if (e.t === 'pon') {
+          setCallout({ p: e.p, text: 'ポン', bad: false, key: Date.now() });
+          // 帯は自分のポンだけ。他家のポンは、その席の吹き出しと破裂で知らせる
+          if (mine) setBanner({ kind: 'pon', text: 'ポン', sub: names[e.p], key: Date.now() });
+          const to = fxAt(meldEl(e.p) ?? seatEl(e.p));
+          // 取った牌が置いてあった河から、粒が席へ飛ぶ
+          const taken = game.lastDiscard && game.lastDiscard.player !== e.p ? game.lastDiscard.player : null;
+          const from = taken === null ? {} : fxAt(rootRef.current?.querySelector(`.river.${posOf(taken)}`));
+          fx('pon', { ...to, fromX: from.x, fromY: from.y, power: mine ? 1 : 0.5 });
+        }
+        if (e.t === 'miss') setCallout({ p: e.p, text: 'ミス', bad: true, key: Date.now() });
+        if (e.t === 'discard') fx('discard', { ...fxAt(riverEl(e.p)), power: mine ? 0.7 : 0.25 });
+        if (e.t === 'exhausted') fx('drawGame', fxAt(rootRef.current?.querySelector('.felt .console')));
       }
-      if (e.t === 'pon') {
-        setCallout({ p: e.p, text: 'ポン', bad: false, key: Date.now() });
-        setBanner({ kind: 'pon', text: 'ポン', sub: names[e.p], key: Date.now() });
-        fx('pon');
-      }
-      if (e.t === 'miss') setCallout({ p: e.p, text: 'ミス', bad: true, key: Date.now() });
-      if (e.t === 'discard') fx('discard', { power: e.p === ME ? 0.6 : 0.3 });
-      if (e.t === 'exhausted') fx('drawGame');
     }
     // 再戦が始まったら、間違えた牌の一覧を空にする
     if (prevPhase.current === 'gameEnd' && game.phase !== 'gameEnd') setMissed([]);
     prevPhase.current = game.phase;
-  }, [game]);
+  }, [eventSig, game.phase]);
 
   useEffect(() => {
     if (!callout) return;
@@ -316,7 +347,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     answerCard(deck.id, tile.def.face, ok, 'game');
     const streak = ok ? combo + 1 : 0;
     setCombo(streak);
-    fx(ok ? (streak >= 3 ? 'combo' : 'correct') : 'wrong', { text: String(streak), power: Math.min(1, 0.4 + streak / 20) });
+    fx(ok ? (streak >= 3 ? 'combo' : 'correct') : 'wrong', { ...tapAt(rootRef.current?.querySelector('.choices')), text: String(streak), power: Math.min(1, 0.4 + streak / 20) });
     reward({ t: 'quiz', ok, streak });
     if (!ok) setMissed((m) => (m.includes(tile.def) ? m : [...m, tile.def]));
     setFeedback({ def: tile.def, ok, chosen: q.choices[choice], label: families[tile.fam].label, purpose: q.purpose });
@@ -374,7 +405,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   useEffect(() => {
     if (tenpai && !wasTenpai.current && game.phase !== 'roundEnd') {
       setBanner({ kind: 'tenpai', text: '聴牌', sub: waitLabels.join('・') || undefined, key: Date.now() });
-      fx('tenpai');
+      fx('tenpai', fxAt(rootRef.current?.querySelector('.mine .desk')));
     }
     wasTenpai.current = tenpai;
   }, [tenpai]);
@@ -387,7 +418,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     if (myAct && (selected === t || prefs.tapDiscard === 'single')) apply({ type: 'discard', player: ME, tile: t });
     else {
       setSelected(t);
-      fx('select', { power: 0.2 });
+      fx('select', { ...tapAt(null), power: 0.2 });
     }
   };
 
@@ -506,7 +537,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   );
 
   return (
-    <div className={`table deck-${deck.id}${spectate ? ' spectating' : ''}`}>
+    <div ref={rootRef} className={`table deck-${deck.id}${spectate ? ' spectating' : ''}`}>
       {spectate && <div className="watchTag">観戦中</div>}
       <Backdrop />
       <button className="quit" onClick={onExit}>
