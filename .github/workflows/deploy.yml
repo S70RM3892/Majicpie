@@ -32,5 +32,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+      # アップロード直後は成果物の一覧にまだ出ないことがあり、公開が「見つからない」で落ちる。少し待つ
+      - run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
