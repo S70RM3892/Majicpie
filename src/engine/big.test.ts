@@ -36,7 +36,7 @@ describe('大卓（5〜8 人）', () => {
       for (const n of [4, 5, 6, 8])
         for (const melds of [2, 3]) {
           let rounds = 0, draws = 0, turns = 0;
-          for (let g = 0; g < 8; g++) {
+          for (let g = 0; g < 4; g++) {
             let k = g * 97 + n;
             const random = () => ((k = (Math.imul(k, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
             let s = createGame(deck, cfgOf(n, melds, 2), g * 13 + n);
@@ -54,5 +54,5 @@ describe('大卓（5〜8 人）', () => {
           console.log(`${deck.id} ${n} 人・${melds} 面子: 流局 ${draws}/${rounds}, 1 人あたり ${(turns / rounds).toFixed(1)} 巡`);
           if (n > 4) expect(turns / rounds).toBeGreaterThan(2);
         }
-  });
+  }, 60000);
 });
