@@ -8,6 +8,7 @@ import { Avatar } from './ui/Avatar';
 import { Backdrop } from './ui/Backdrop';
 import { Cutin, Game } from './ui/Game';
 import { Online } from './ui/Online';
+import { Textbook } from './ui/Textbook';
 
 interface Settings {
   deck: DeckKey;
@@ -52,6 +53,7 @@ export function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [playing, setPlaying] = useState(0);
   const [online, setOnline] = useState(false);
+  const [book, setBook] = useState(false);
   const [profile, setProfileState] = useState<Profile>(() => loadProfile() ?? { name: '', avatar: null });
   const [profileError, setProfileError] = useState('');
   const [tryCutin, setTryCutin] = useState(0);
@@ -96,6 +98,7 @@ export function App() {
   const weak = useMemo(() => weakItems(deck), [deck, playing]);
 
   const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill };
+  if (book) return <Textbook deckKey={settings.deck} melds={settings.melds} onExit={() => setBook(false)} />;
   if (online) return <Online config={roomConfig} showGroups={settings.showGroups} onExit={() => setOnline(false)} />;
   if (playing > 0) {
     const cfg: GameConfig = {
@@ -210,7 +213,7 @@ export function App() {
         <Choice
           value={settings.showGroups}
           options={[
-            [true, 'あり（色と名前）'],
+            [true, 'あり（刻印と名前）'],
             [false, 'なし（自分で見抜く）'],
           ]}
           onChange={(v) => set({ showGroups: v })}
@@ -220,6 +223,9 @@ export function App() {
         </button>
         <button className="start alt" onClick={() => setOnline(true)}>
           友達とオンライン対戦
+        </button>
+        <button className="start book" onClick={() => setBook(true)}>
+          和了れる教科書
         </button>
       </section>
 

@@ -1,0 +1,188 @@
+import { useMemo, useState } from 'react';
+import { decks, type DeckKey } from '../data/decks';
+import { weakFaces } from '../stats';
+import { Backdrop } from './Backdrop';
+
+const PAGE = 40;
+const DECKS: [DeckKey, string][] = [
+  ['english', '英単語'],
+  ['englishHard', '英単語（B2 以上）'],
+  ['chemistry', '化学'],
+];
+
+/** 和了るための教科書: 勝ち方の手順と、全部の組（面子になる牌の一覧） */
+export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: number; onExit: () => void }) {
+  const [key, setKey] = useState(deckKey);
+  const [query, setQuery] = useState('');
+  const [weakOnly, setWeakOnly] = useState(false);
+  const [shown, setShown] = useState(PAGE);
+  const [hide, setHide] = useState(false);
+  const deck = decks[key];
+  const weak = useMemo(() => weakFaces(deck.id), [deck]);
+  const found = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return deck.families.filter((f) => {
+      if (weakOnly && !f.members.some((m) => weak.has(m.face))) return false;
+      if (!q) return true;
+      return f.label.toLowerCase().includes(q) || f.members.some((m) => m.face.toLowerCase().includes(q) || m.answer.toLowerCase().includes(q) || m.kind.includes(q) || (m.q ?? '').includes(q));
+    });
+  }, [deck, query, weakOnly, weak]);
+  const reset = () => setShown(PAGE);
+
+  return (
+    <main className="home book">
+      <Backdrop />
+      <button className="quit" onClick={onExit}>
+        ← 戻る
+      </button>
+      <h1 className="logo">和了れる教科書</h1>
+
+      <section>
+        <h2>1. 和了の形</h2>
+        <div className="shape">
+          {Array.from({ length: melds }, (_, i) => (
+            <span key={i} className="blk">
+              <i />
+              <i />
+              <i />
+            </span>
+          ))}
+          <span className="blk pair">
+            <i />
+            <i />
+          </span>
+        </div>
+        <ul className="rules">
+          <li>
+            同じ組の牌 3 枚 = <b>面子</b>、2 枚 = <b>雀頭</b>。面子 {melds} つ + 雀頭 1 つで和了。手牌は {3 * melds + 1} 枚。
+          </li>
+          <li>3 枚は別々の牌でよい。同じ牌 3 枚でなくても、同じ組なら面子になる。順子は無い。</li>
+          <li>1 局では、1 つの組につき牌が 4 種 × 2 枚 = 8 枚ある。</li>
+        </ul>
+
+        <h2>2. 何を捨てるか</h2>
+        <ol className="rules">
+          <li>
+            <b>孤立牌（同じ組が手に 1 枚だけ）から捨てる。</b>面子まで 2 枚要る。2 枚ある組は、あと 1 枚で面子になり、残り 6 枚のどれでもよい。
+          </li>
+          <li>
+            <b>読めない組は切る。</b>ツモもポンもロンも、その牌の問題に正解しないと成立しない。意味を知らない牌で待つと、当たり牌が出ても和了れない。
+          </li>
+          <li>
+            孤立牌どうしなら、<b>河に多く出ている組</b>を先に捨てる。残り枚数が少ない。河の牌は押すと全文が見える。
+          </li>
+          <li>2 枚の組が雀頭の分より多いときは、どれを面子に伸ばすかを河の枚数で決める。</li>
+        </ol>
+
+        <h2>3. 聴牌から和了まで</h2>
+        <ul className="rules">
+          <li>あと 1 枚で和了の形になると「聴牌」と待ちが表示される。待ちの牌の意味を、出る前に確認しておく。</li>
+          <li>待ちの牌を自分で引けばツモ、他人が捨てればロン。どちらも問題に正解して成立する。</li>
+          <li>誤答するとツモ牌はその場で捨てられる。それが他人の当たり牌なら放銃になる。</li>
+        </ul>
+
+        <h2>4. ポンするか</h2>
+        <ul className="rules">
+          <li>他人の捨て牌と同じ組が手に 2 枚あればポンできる。1 手進むが、門前の 1000 点を失う。</li>
+          <li>山は 1 人あたり {4 + 4 * melds} 回のツモで尽きる。間に合わないと思ったらポンで速度を取る。和了れなければ 0 点だ。</li>
+        </ul>
+
+        <h2>5. 点</h2>
+        <table className="weak">
+          <tbody>
+            <tr>
+              <th>和了</th>
+              <td>1000</td>
+              <td className="dim">必ず付く</td>
+            </tr>
+            <tr>
+              <th>門前</th>
+              <td>1000</td>
+              <td className="dim">ポンを 1 度もしない</td>
+            </tr>
+            <tr>
+              <th>ツモ</th>
+              <td>500</td>
+              <td className="dim">自分で引いて和了。3 人から分けて取る</td>
+            </tr>
+            <tr>
+              <th>全問正解</th>
+              <td>500</td>
+              <td className="dim">その局で 1 問も間違えない</td>
+            </tr>
+            <tr>
+              <th>速攻</th>
+              <td>500</td>
+              <td className="dim">{1 + 2 * melds} 巡目までに和了</td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="dim">最高は 3500 点。ロンは捨てた 1 人が全額を払う。結局、いちばん効くのは「全部の牌を読めること」だ。下の一覧で覚える。</p>
+      </section>
+
+      <section>
+        <h2>6. 組の一覧（面子になる牌）</h2>
+        <div className="choice">
+          {DECKS.map(([k, label]) => (
+            <button
+              key={k}
+              className={k === key ? 'on' : ''}
+              onClick={() => {
+                setKey(k);
+                reset();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="tools">
+          <input
+            type="text"
+            value={query}
+            placeholder="牌・意味・組の名前で探す"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              reset();
+            }}
+          />
+          <button
+            className={weakOnly ? 'on' : ''}
+            onClick={() => {
+              setWeakOnly(!weakOnly);
+              reset();
+            }}
+          >
+            苦手だけ
+          </button>
+          <button className={hide ? 'on' : ''} onClick={() => setHide(!hide)}>
+            答えを隠す
+          </button>
+        </div>
+        <p className="dim">
+          {found.length} 組 / 全 {deck.families.length} 組{hide && '。押している間だけ答えが見える'}
+        </p>
+        <ul className={`fams ${hide ? 'hide' : ''}`}>
+          {found.slice(0, shown).map((f) => (
+            <li key={f.id}>
+              <h3>{f.label}</h3>
+              <div className="members">
+                {f.members.map((m) => (
+                  <button key={m.face} className={weak.has(m.face) ? 'weakOne' : ''}>
+                    <b>{m.face}</b>
+                    <span>{m.answer}</span>
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {found.length > shown && (
+          <button className="start alt" onClick={() => setShown(shown + PAGE * 2)}>
+            続きを見る（残り {found.length - shown} 組）
+          </button>
+        )}
+      </section>
+    </main>
+  );
+}

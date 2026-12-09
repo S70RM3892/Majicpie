@@ -59,3 +59,9 @@ export function weakItems(deck: Deck, limit = 30): WeakItem[] {
     }
   return out.sort((a, b) => b.d - a.d).slice(0, limit);
 }
+
+/** 苦手（誤答が正答で帳消しになっていない）牌の表 */
+export function weakFaces(deckId: string): Set<string> {
+  const recs = load()[deckId] ?? {};
+  return new Set(Object.keys(recs).filter((face) => debt(recs[face]) > 0));
+}
