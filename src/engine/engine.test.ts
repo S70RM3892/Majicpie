@@ -202,7 +202,6 @@ function table(melds: number, hand: Spec[], over: { open?: Spec[][]; player?: Pa
   s.dealer = 1;
   s.turn = 0;
   s.dora = 20;
-  s.ura = 19;
   s.pot = 0;
   s.round = 0;
   s.players[0] = {
@@ -319,14 +318,14 @@ describe('役', () => {
   });
 
   it('ドラは 1 枚ごと、裏ドラはリーチの和了だけ', () => {
-    const s = table(2, [...meld(0), ...meld(4), ...pair(8)], { state: { dora: 0, ura: 8 }, player: { riichi: 3 } });
+    const s = table(2, [...meld(0), ...meld(4), ...pair(8)], { state: { dora: 0 }, player: { riichi: 3 } });
     const plain = tsumo(s);
     expect(plain.find((y) => y.name === 'ドラ 3')!.pts).toBe(1500);
     expect(names(plain).some((n) => n.startsWith('裏ドラ'))).toBe(false);
-    const withUra = evaluate(s, 0, 'tsumo', last(s), { ura: true });
+    const withUra = evaluate(s, 0, 'tsumo', last(s), { ura: true, uraFam: 8 });
     expect(withUra.find((y) => y.name === '裏ドラ 2')).toBeTruthy();
-    const noRiichi = table(2, [...meld(0), ...meld(4), ...pair(8)], { state: { ura: 8 } });
-    expect(names(evaluate(noRiichi, 0, 'tsumo', last(noRiichi), { ura: true })).some((n) => n.startsWith('裏ドラ'))).toBe(false);
+    const noRiichi = table(2, [...meld(0), ...meld(4), ...pair(8)]);
+    expect(names(evaluate(noRiichi, 0, 'tsumo', last(noRiichi), { ura: true, uraFam: 8 })).some((n) => n.startsWith('裏ドラ'))).toBe(false);
   });
 
   it('リーチ・一発・ダブルリーチ・全問正解・速攻', () => {
@@ -466,6 +465,201 @@ describe('状態の項目', () => {
     const random = seeded(5);
     for (let i = 0; i < 3000 && s.phase !== 'gameEnd'; i++) s = step(s, s.phase === 'roundEnd' ? { type: 'next' } : cpuAction(s, random), decks.chemistry);
     expect(s.phase).toBe('gameEnd');
+  });
+});
+
+// ---- 第 3 版: 裏ドラの時機・苦手の役・協力戦 ----
+
+describe('裏ドラは和了の時に引く', () => {
+  it('配牌の時点でも対局中も状態に裏ドラが無く、リーチの和了でだけ結果に出る', () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 60 && seen < 5; seed++) {
+      const random = seeded(seed);
+      let s = createGame(decks.english, cfg(2, 2), seed);
+      expect('ura' in s).toBe(false);
+      for (let i = 0; i < 5000 && s.phase !== 'gameEnd'; i++) {
+        if (s.phase === 'roundEnd') {
+          const r = s.result!;
+          const riichi = r.winner !== undefined && s.players[r.winner].riichi != null;
+          if (riichi) {
+            seen++;
+            expect(r.uraDora).toBeGreaterThanOrEqual(0);
+            expect(r.uraDora).toBeLessThan(s.ctx.families.length);
+            expect(r.uraDora).not.toBe(s.dora);
+          } else expect(r.uraDora).toBeUndefined();
+          s = step(s, { type: 'next' }, decks.english);
+          expect('ura' in s).toBe(false);
+          continue;
+        }
+        s = step(s, cpuAction(s, random), decks.english);
+        expect('ura' in s).toBe(false);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('同じ状態から同じ和了なら同じ裏ドラ（乱数は状態の rng から）', () => {
+    let found = false;
+    for (let seed = 1; seed <= 80 && !found; seed++) {
+      const random = seeded(seed);
+      let s = createGame(decks.english, cfg(2), seed);
+      for (let i = 0; i < 3000 && s.phase !== 'roundEnd'; i++) {
+        const a = cpuAction(s, random);
+        if (a.type === 'tsumo' && s.players[a.player].riichi != null) {
+          const x = step(s, a, decks.english);
+          const y = step(JSON.parse(JSON.stringify(s)) as GameState, a, decks.english);
+          expect(x.result!.uraDora).toBe(y.result!.uraDora);
+          expect(x.rng).not.toBe(s.rng);
+          found = true;
+          break;
+        }
+        s = step(s, a, decks.english);
+      }
+    }
+    expect(found).toBe(true);
+  });
+});
+
+describe('苦手の役', () => {
+  const human = (s: GameState, weak: string[]): GameState => {
+    s.cfg = { ...s.cfg, players: s.cfg.players.map((p, i) => (i === 0 ? { ...p, isCpu: false, weak } : p)) };
+    return s;
+  };
+  const hand = (): Spec[] => [...meld(0), ...meld(4), ...pair(8)];
+
+  it('定義に説明つきで入っている', () => {
+    const a = YAKU.find((y) => y.name === '苦手克服')!;
+    const b = YAKU.find((y) => y.name === '弱点制覇')!;
+    expect(a.tier).toBe(1);
+    expect(a.mult).toBeUndefined();
+    expect(b.tier).toBe(2);
+    expect(b.mult).toBe(2);
+    expect(a.desc && b.desc).toBeTruthy();
+  });
+
+  it('苦手な牌 3 枚以上で苦手克服、全部で弱点制覇（倍率）', () => {
+    const two = human(table(2, hand()), ['w0-0', 'w0-1']);
+    expect(names(tsumo(two))).not.toContain('苦手克服');
+    const three = human(table(2, hand()), ['w0-0', 'w0-1', 'p8-1', 'nothing']);
+    expect(names(tsumo(three))).toContain('苦手克服');
+    expect(names(tsumo(three))).not.toContain('弱点制覇');
+    const all = human(table(2, hand()), hand().map(([, f]) => f));
+    const y = tsumo(all);
+    expect(names(y)).toContain('弱点制覇');
+    expect(names(y)).not.toContain('苦手克服');
+    const sum = y.reduce((a, x) => a + x.pts, 0);
+    const mult = y.reduce((a, x) => a * (x.mult ?? 1), 1);
+    expect(yakuTotal(y)).toBe(Math.min(36000, Math.ceil((sum * Math.min(4, mult)) / 100) * 100));
+  });
+
+  it('副露の牌も数える', () => {
+    const s = human(table(2, pair(8), { open: [meld(0), meld(4)] }), ['w0-0', 'w4-1', 'w4-2']);
+    expect(names(tsumo(s))).toContain('苦手克服');
+  });
+
+  it('CPU には付かない', () => {
+    const s = table(2, hand());
+    s.cfg = { ...s.cfg, players: s.cfg.players.map((p, i) => (i === 0 ? { ...p, weak: hand().map(([, f]) => f) } : p)) };
+    expect(names(tsumo(s)).some((n) => n === '苦手克服' || n === '弱点制覇')).toBe(false);
+  });
+
+  it('しばりを満たす役として数える', () => {
+    const s = human(table(2, [...meld(0), [9, 'x'], [9, 'y']], { open: [[[4, 'o'], [4, 'o'], [4, 'o2']]] }), ['w0-0', 'w0-1', 'x']);
+    s.players[0].hand = s.players[0].hand.slice(0, 4);
+    s.lastDiscard = { player: 2, tile: 4 };
+    expect(names(evaluate(s, 0, 'ron', 4))).toEqual(['和了', '苦手克服']);
+    expect(winPreview(s, 0, 4, 'ron').ok).toBe(true);
+  });
+});
+
+describe('協力戦', () => {
+  const coop = (melds: number, rounds: number, skill = 0.85): GameConfig => ({ ...cfg(melds, rounds, skill), mode: 'coop' });
+
+  it('対戦には team が無く、協力戦は目標 8000×局数・許し 5 で始まる', () => {
+    expect('team' in createGame(decks.english, cfg(2, 3), 1)).toBe(false);
+    const s = createGame(decks.english, coop(2, 3), 1);
+    expect(s.team).toEqual({ score: 0, target: 24000, lives: 5 });
+  });
+
+  it('ロンは無く、点のやりとりもリーチ棒も無く、和了の点が組に入る。局ごとに許しが戻る', () => {
+    let wins = 0;
+    let riichi = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const random = seeded(seed);
+      let s = createGame(decks.english, coop(2, 3), seed);
+      let sum = 0;
+      for (let i = 0; i < 20000 && s.phase !== 'gameEnd'; i++) {
+        if (s.phase === 'roundEnd') {
+          const r = s.result!;
+          expect(r.type).not.toBe('ron');
+          expect(r.deltas.every((d) => d === 0)).toBe(true);
+          if (r.type === 'tsumo') {
+            wins++;
+            sum += r.total;
+          }
+          expect(r.coop).toEqual({ score: sum, target: 24000, cleared: sum >= 24000, lives: s.team!.lives });
+          s = step(s, { type: 'next' }, decks.english);
+          if (s.phase !== 'gameEnd') expect(s.team!.lives).toBe(5);
+          continue;
+        }
+        if (s.phase === 'claim') expect(s.claims.every((c) => c.type === 'pon')).toBe(true);
+        s = step(s, cpuAction(s, random), decks.english);
+        riichi += s.events.filter((e) => e.t === 'riichi').length;
+        checkTiles(s);
+        expect(s.pot).toBe(0);
+        expect(s.players.every((p) => p.score === START_SCORE)).toBe(true);
+        expect(JSON.parse(JSON.stringify(s.team))).toEqual(s.team);
+      }
+      expect(s.phase).toBe('gameEnd');
+      expect(s.team!.score).toBe(sum);
+    }
+    expect(wins).toBeGreaterThan(20);
+    expect(riichi).toBeGreaterThan(0);
+  });
+
+  it('誤答のたびに許しが減り、0 で流局', () => {
+    let s = createGame(decks.english, coop(3, 2), 7);
+    const deck = decks.english;
+    let misses = 0;
+    while (s.phase !== 'roundEnd') {
+      if (s.phase === 'quiz') {
+        const q = s.quiz!;
+        s = step(s, { type: 'answer', player: q.player, choice: (q.correct + 1) % 4 }, deck);
+        misses++;
+        if (s.phase !== 'roundEnd') expect(s.team!.lives).toBe(5 - misses);
+        continue;
+      }
+      s = step(s, cpuAction(s, seeded(misses)), deck);
+    }
+    expect(misses).toBe(5);
+    expect(s.result!.type).toBe('draw');
+    expect(s.result!.coop).toEqual({ score: 0, target: 16000, cleared: false, lives: 0 });
+    expect(s.events.some((e) => e.t === 'exhausted')).toBe(true);
+    s = step(s, { type: 'next' }, deck);
+    expect(s.team!.lives).toBe(5);
+  });
+
+  it('ロンの予告は役があっても ok にならない', () => {
+    const s = table(2, [...meld(0), ...meld(4), [8, 'p']], { state: { cfg: coop(2, 1) } });
+    s.ctx.tiles.push({ id: s.ctx.tiles.length, fam: 8, def: { face: 'q', kind: '名', answer: 'q' } });
+    expect(winPreview(s, 0, s.ctx.tiles.length - 1, 'ron').ok).toBe(false);
+    expect(winPreview(s, 0, s.ctx.tiles.length - 1, 'ron').yaku.length).toBeGreaterThan(0);
+  });
+
+  it('古い協力戦の状態（team が無い）でも進む', () => {
+    let s = createGame(decks.chemistry, coop(2, 2), 5);
+    delete s.team;
+    const random = seeded(5);
+    for (let i = 0; i < 5000 && s.phase !== 'gameEnd'; i++) s = step(s, s.phase === 'roundEnd' ? { type: 'next' } : cpuAction(s, random), decks.chemistry);
+    expect(s.phase).toBe('gameEnd');
+    expect(s.team!.target).toBe(16000);
+  });
+
+  it('通信用の変換で同じ状態に戻る', async () => {
+    const { pack, unpack } = await import('../online/serialize');
+    let s = createGame(decks.english, coop(3, 2), 42);
+    for (let i = 0; i < 40 && s.phase !== 'roundEnd'; i++) s = step(s, cpuAction(s, seeded(i)), decks.english);
+    expect(unpack(JSON.parse(JSON.stringify(pack(s))), decks.english)).toEqual(s);
   });
 });
 

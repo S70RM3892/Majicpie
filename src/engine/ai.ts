@@ -1,5 +1,5 @@
 import { emblemOf } from './emblem';
-import { bestDiscards, canTsumo, pendingPlayer, playerDistance, riichiDiscards, turnLimit, winPreview } from './game';
+import { bestDiscards, canTsumo, isCoop, pendingPlayer, playerDistance, riichiDiscards, turnLimit, winPreview } from './game';
 import { famCounts, handDistance, waits } from './hand';
 import type { Action, CpuStyle, GameState } from './types';
 import { evaluate, hasRealYaku } from './yaku';
@@ -73,7 +73,7 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
       need,
     );
     // ガチ: しばりで役が無い聴牌（ツモ以外で和了れない）を避ける
-    if (style === 'gachi' && v === 1 && s.cfg.shibari !== false && !ronHasYaku(s, player, p.hand.filter((x) => x !== t))) v += 0.5;
+    if (style === 'gachi' && v === 1 && s.cfg.shibari !== false && !isCoop(s) && !ronHasYaku(s, player, p.hand.filter((x) => x !== t))) v += 0.5;
     if (emblemOf(fam).ink === ink) v += inkWeight;
     if (fam === s.dora) v += doraWeight;
     if ((faces.get(tiles[t].def.face) ?? 0) >= 2) v += 0.02;

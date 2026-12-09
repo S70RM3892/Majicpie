@@ -125,6 +125,8 @@ export interface RoundResult {
   dora?: number;
   /** 裏ドラの組（リーチで和了ったときだけ） */
   uraDora?: number;
+  /** 協力戦の組の状況（協力戦だけ）。cleared は合計が目標に届いたか */
+  coop?: { score: number; target: number; cleared: boolean; lives: number };
 }
 
 export type GameEvent =
@@ -143,6 +145,13 @@ export interface RoundCtx {
 }
 
 export type Phase = 'quiz' | 'act' | 'claim' | 'roundEnd' | 'gameEnd';
+
+/** 協力戦の組の得点。target に rounds 局で届けば成功 */
+export interface CoopTeam {
+  score: number;
+  target: number;
+  lives: number;
+}
 
 export interface GameState {
   cfg: GameConfig;
@@ -165,8 +174,8 @@ export interface GameState {
   pot: number;
   /** この局のドラの組（ctx.families の添字） */
   dora: number;
-  /** この局の裏ドラの組。リーチで和了ったときだけ見せる */
-  ura?: number;
+  /** 協力戦の組（cfg.mode === 'coop' のときだけある）。lives はこの局の残りの誤答の許し */
+  team?: CoopTeam;
   events: GameEvent[];
 }
 

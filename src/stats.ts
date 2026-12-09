@@ -13,16 +13,48 @@ function load(): Store {
   }
 }
 
-export function record(deckId: string, face: string, ok: boolean): void {
-  const store = load();
-  const rec = ((store[deckId] ??= {})[face] ??= { ok: 0, ng: 0 });
-  if (ok) rec.ok++;
-  else rec.ng++;
+function save(store: Store): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(store));
   } catch {
     // 保存できなくても遊べる
   }
+}
+
+export function record(deckId: string, face: string, ok: boolean): void {
+  const store = load();
+  const rec = ((store[deckId] ??= {})[face] ??= { ok: 0, ng: 0 });
+  if (ok) rec.ok++;
+  else rec.ng++;
+  save(store);
+}
+
+/** 牌 1 つの正誤の数（まだ無ければ undefined） */
+export function recOf(deckId: string, face: string): { ok: number; ng: number } | undefined {
+  const r = load()[deckId]?.[face];
+  return r ? { ...r } : undefined;
+}
+
+/** 記録の全部（端末間の同期用） */
+export function exportStats(): Record<string, Record<string, { ok: number; ng: number }>> {
+  return load();
+}
+
+/** 別の端末の記録と合成する。ok / ng はそれぞれ大きい方を採る */
+export function mergeStats(other: unknown): void {
+  if (!other || typeof other !== 'object') return;
+  const store = load();
+  for (const [deckId, recs] of Object.entries(other as Record<string, unknown>)) {
+    if (!recs || typeof recs !== 'object') continue;
+    const mine = (store[deckId] ??= {});
+    for (const [face, r] of Object.entries(recs as Record<string, Partial<Rec>>)) {
+      const ok = Number(r?.ok) || 0;
+      const ng = Number(r?.ng) || 0;
+      const cur = mine[face];
+      mine[face] = { ok: Math.max(cur?.ok ?? 0, ok), ng: Math.max(cur?.ng ?? 0, ng) };
+    }
+  }
+  save(store);
 }
 
 /** 苦手度: 誤答 1 回は正答 2 回で帳消し */

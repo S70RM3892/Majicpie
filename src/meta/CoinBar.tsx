@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getPrefs } from '../settings';
-import { toastStore, xpNeed } from './economy';
+import { toastStore, xpNeed, type Toast } from './economy';
 import { useMetaSave } from './store';
 
 export function calm(): boolean {
@@ -33,21 +33,31 @@ export function useCountUp(target: number, ms = 700): number {
   return shown;
 }
 
+/** 昔のコインの印。第 3 版ではスタンプの印を出す */
 export function CoinIcon() {
-  return <i className="m-coin" aria-hidden />;
+  return <StampIcon />;
 }
 
-/** ホーム上部の小さな表示（レベル・経験値・コイン） */
+/** 定着スタンプの印（丸い判子に短い線 2 本） */
+export function StampIcon() {
+  return (
+    <i className="m-stamp" aria-hidden>
+      <i />
+    </i>
+  );
+}
+
+/** ホーム上部の小さな表示（レベル・経験値・スタンプ） */
 export function CoinBar() {
   const m = useMetaSave();
-  const coins = useCountUp(m.coins);
+  const stamps = useCountUp(m.stamps ?? 0);
   const need = xpNeed(m.level);
   const [bump, setBump] = useState(0);
-  const last = useRef(m.coins);
+  const last = useRef(m.stamps ?? 0);
   useEffect(() => {
-    if (m.coins > last.current) setBump((b) => b + 1);
-    last.current = m.coins;
-  }, [m.coins]);
+    if ((m.stamps ?? 0) > last.current) setBump((b) => b + 1);
+    last.current = m.stamps ?? 0;
+  }, [m.stamps]);
   return (
     <div className="m-coinbar" title={`経験値 ${m.xp} / ${need}`}>
       <span className="m-lv">
@@ -57,13 +67,15 @@ export function CoinBar() {
       <span className="m-xp" aria-label={`次のレベルまで ${need - m.xp}`}>
         <i style={{ width: `${Math.min(100, (m.xp / need) * 100)}%` }} />
       </span>
-      <span className="m-coins" key={bump} data-bump={bump > 0 || undefined}>
-        <CoinIcon />
-        <b>{coins.toLocaleString()}</b>
+      <span className="m-coins" key={bump} data-bump={bump > 0 || undefined} title="定着スタンプ">
+        <StampIcon />
+        <b>{stamps.toLocaleString()}</b>
       </span>
     </div>
   );
 }
+
+const TOAST_LABEL: Record<Toast['kind'], string> = { achievement: '実績', level: 'レベルアップ', daily: 'ログイン', stamp: 'スタンプ', chest: '箱' };
 
 /** 実績・レベル・ログインの知らせ。App の一番外側に 1 つ置く */
 export function MetaToasts() {
@@ -73,11 +85,11 @@ export function MetaToasts() {
     <div className="m-toasts" aria-live="polite">
       {list.map((t) => (
         <div key={t.id} className={`m-toast ${t.kind}`}>
-          <em>{t.kind === 'achievement' ? '実績' : t.kind === 'level' ? 'レベルアップ' : 'ログイン'}</em>
+          <em>{TOAST_LABEL[t.kind]}</em>
           <b>{t.text}</b>
-          {t.coins > 0 && (
+          {t.stamps > 0 && (
             <span>
-              <CoinIcon />+{t.coins}
+              <StampIcon />+{t.stamps}
             </span>
           )}
         </div>

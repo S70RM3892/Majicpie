@@ -1,11 +1,14 @@
 import { handDistance, isComplete } from './hand';
 import { rand, randInt, shuffle } from './rng';
 import { payments, RIICHI_COST, scoreWin } from './score';
-import type { Action, Deck, FamilyDef, GameConfig, GameState, Player, QuizPurpose, RoundCtx, Tile, Yaku } from './types';
+import type { Action, CoopTeam, Deck, FamilyDef, GameConfig, GameState, Player, QuizPurpose, RoundCtx, RoundResult, Tile, Yaku } from './types';
 import { evaluate, hasRealYaku, yakuTotal } from './yaku';
 
 /** 開始の点の既定値（cfg.startScore で変えられる） */
 export const START_SCORE = 25000;
+/** 協力戦: 1 局あたりの目標点（目標 = これ × 局数）と、1 局の誤答の許し */
+export const COOP_TARGET_PER_ROUND = 8000;
+export const COOP_LIVES = 5;
 const MEMBERS_PER_FAMILY = 4;
 const COPIES = 2;
 
@@ -88,6 +91,7 @@ export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: 
     dora: 0,
     events: [],
   };
+  if (cfg.mode === 'coop') s.team = { score: 0, target: COOP_TARGET_PER_ROUND * cfg.rounds, lives: COOP_LIVES };
   startRound(s, deck, weights);
   return s;
 }
@@ -110,10 +114,9 @@ function startRound(s: GameState, deck: Deck, weights?: Weights): void {
     p.missed = [];
     p.chase = false;
   }
-  // ドラと裏ドラは局の組から 1 つずつ（裏ドラはリーチで和了ったときだけ見せる）
-  const nf = s.ctx.families.length;
-  s.dora = randInt(s, nf);
-  s.ura = (s.dora + 1 + randInt(s, nf - 1)) % nf;
+  // ドラは局の組から 1 つ。裏ドラは状態に置かず、リーチで和了った時に引く（先に分からないように）
+  s.dora = randInt(s, s.ctx.families.length);
+  if (isCoop(s)) team(s).lives = COOP_LIVES;
   // 山は 1 人あたり turnLimit 巡ぶんだけ使う（残りは使わない牌）
   s.wall.length = Math.min(s.wall.length, s.players.length * turnLimit(s.cfg.melds));
   s.turn = s.dealer;
@@ -150,11 +153,34 @@ function makeQuiz(s: GameState, deck: Deck, player: number, tileId: number, purp
   s.phase = 'quiz';
 }
 
+export function isCoop(s: GameState): boolean {
+  return s.cfg.mode === 'coop';
+}
+
+/** 協力戦の組（古い状態に無ければ作る） */
+function team(s: GameState): CoopTeam {
+  return (s.team ??= { score: 0, target: COOP_TARGET_PER_ROUND * s.cfg.rounds, lives: COOP_LIVES });
+}
+
+function coopResult(s: GameState): RoundResult['coop'] {
+  const t = team(s);
+  return { score: t.score, target: t.target, cleared: t.score >= t.target, lives: t.lives };
+}
+
+/** 流局（山が尽きた・協力戦で誤答の許しが尽きた） */
+function drawRound(s: GameState): void {
+  s.events.push({ t: 'exhausted' });
+  s.result = { type: 'draw', yaku: [], total: 0, deltas: s.players.map(() => 0), tier: 0, dora: s.dora };
+  if (isCoop(s)) s.result.coop = coopResult(s);
+  s.quiz = null;
+  s.drawn = null;
+  s.claims = [];
+  s.phase = 'roundEnd';
+}
+
 function startTurn(s: GameState, deck: Deck): void {
   if (s.wall.length === 0) {
-    s.events.push({ t: 'exhausted' });
-    s.result = { type: 'draw', yaku: [], total: 0, deltas: s.players.map(() => 0), tier: 0, dora: s.dora };
-    s.phase = 'roundEnd';
+    drawRound(s);
     return;
   }
   const p = s.players[s.turn];
@@ -166,9 +192,19 @@ function startTurn(s: GameState, deck: Deck): void {
   makeQuiz(s, deck, s.turn, tile, 'draw');
 }
 
+/** 裏ドラの組を、和了の時点の乱数で引く（ドラとは別の組） */
+function drawUra(s: GameState): number {
+  const nf = s.ctx.families.length;
+  return ((s.dora ?? 0) + 1 + randInt(s, nf - 1)) % nf;
+}
+
 function win(s: GameState, winner: number, type: 'tsumo' | 'ron', tile: number, from?: number): void {
-  const { yaku, total, tier, uraDora } = scoreWin(s, winner, type, tile);
-  const deltas = payments(s.players.length, winner, total, from);
+  const ura = s.players[winner].riichi != null ? drawUra(s) : undefined;
+  const { yaku, total, tier, uraDora } = scoreWin(s, winner, type, tile, ura);
+  const coop = isCoop(s);
+  // 協力戦は点のやりとりをせず、組の得点に足す
+  const deltas = coop ? s.players.map(() => 0) : payments(s.players.length, winner, total, from);
+  if (coop) team(s).score += total;
   // 場のリーチ棒は和了った人が取る
   deltas[winner] += s.pot ?? 0;
   s.pot = 0;
@@ -180,6 +216,7 @@ function win(s: GameState, winner: number, type: 'tsumo' | 'ron', tile: number, 
   s.events.push({ t: 'win', p: winner, type });
   s.result = { type, winner, from, winTile: tile, yaku, total, deltas, tier, dora: s.dora };
   if (uraDora !== undefined) s.result.uraDora = uraDora;
+  if (coop) s.result.coop = coopResult(s);
   s.quiz = null;
   s.claims = [];
   s.phase = 'roundEnd';
@@ -202,6 +239,8 @@ export function canTsumo(s: GameState, player: number): boolean {
 }
 
 function canRon(s: GameState, player: number, tile: number): boolean {
+  // 協力戦は全員が仲間なので、捨て牌へのロンは無い
+  if (isCoop(s)) return false;
   const p = s.players[player];
   return isComplete([...p.hand, tile], s.ctx.tiles, need(s, p)) && yakuOk(s, player, tile, 'ron');
 }
@@ -215,7 +254,8 @@ export function winPreview(s: GameState, player: number, tile: number, type: 'ts
   const hand = type === 'ron' || !p.hand.includes(tile) ? [...p.hand.filter((t) => t !== tile), tile] : p.hand;
   if (!isComplete(hand, s.ctx.tiles, need(s, p))) return { ok: false, yaku: [], total: 0 };
   const yaku = evaluate(s, player, type, tile);
-  return { ok: s.cfg.shibari === false || hasRealYaku(yaku), yaku, total: yakuTotal(yaku) };
+  const ok = !(type === 'ron' && isCoop(s)) && (s.cfg.shibari === false || hasRealYaku(yaku));
+  return { ok, yaku, total: yakuTotal(yaku) };
 }
 
 function canPon(s: GameState, player: number, tile: number): boolean {
@@ -228,7 +268,8 @@ function canPon(s: GameState, player: number, tile: number): boolean {
 export function riichiDiscards(s: GameState, player: number): number[] {
   const p = s.players[player];
   if (s.phase !== 'act' || s.turn !== player || p.riichi != null || p.melds.length > 0) return [];
-  if (p.score < RIICHI_COST || s.wall.length < s.players.length) return [];
+  // 協力戦はリーチ棒を出さないので、点が足りなくてもリーチできる
+  if ((!isCoop(s) && p.score < RIICHI_COST) || s.wall.length < s.players.length) return [];
   return p.hand.filter(
     (t) =>
       handDistance(
@@ -309,6 +350,12 @@ export function step(prev: GameState, a: Action, deck: Deck, weights?: Weights):
         p.totalMisses = (p.totalMisses ?? 0) + 1;
         p.missed = [...(p.missed ?? []), quiz.tile];
         s.events.push({ t: 'miss', p: a.player, tile: quiz.tile, purpose: quiz.purpose });
+        // 協力戦: 誤答で組の許しが 1 減り、尽きたら流局
+        if (isCoop(s) && --team(s).lives <= 0) {
+          team(s).lives = 0;
+          drawRound(s);
+          break;
+        }
       }
       if (quiz.purpose === 'draw') {
         // 誤答はツモ切り
@@ -354,8 +401,10 @@ export function step(prev: GameState, a: Action, deck: Deck, weights?: Weights):
         p.chase = s.players.some((q, i) => i !== a.player && q.riichi != null);
         p.riichi = p.turns;
         p.riichiTile = a.tile;
-        p.score -= RIICHI_COST;
-        s.pot = (s.pot ?? 0) + RIICHI_COST;
+        if (!isCoop(s)) {
+          p.score -= RIICHI_COST;
+          s.pot = (s.pot ?? 0) + RIICHI_COST;
+        }
         s.events.push({ t: 'riichi', p: a.player });
       }
       doDiscard(s, deck, a.player, a.tile);

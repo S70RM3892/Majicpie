@@ -6,16 +6,17 @@ export const RIICHI_BONUS = 1000;
 /** リーチの宣言で場に出す点 */
 export const RIICHI_COST = 1000;
 
-/** 和了の役と点数。裏ドラはリーチの和了で開く。 */
+/** 和了の役と点数。ura は和了の時に引いた裏ドラの組（リーチの和了だけ数える）。 */
 export function scoreWin(
   s: GameState,
   winner: number,
   type: 'tsumo' | 'ron',
   winTile: number,
+  ura?: number,
 ): { yaku: Yaku[]; total: number; tier: number; uraDora?: number } {
   const riichi = s.players[winner].riichi != null;
-  const yaku = evaluate(s, winner, type, winTile, { ura: true });
-  return { yaku, total: yakuTotal(yaku), tier: maxTier(yaku), uraDora: riichi ? s.ura : undefined };
+  const yaku = evaluate(s, winner, type, winTile, { ura: true, uraFam: ura });
+  return { yaku, total: yakuTotal(yaku), tier: maxTier(yaku), uraDora: riichi ? ura : undefined };
 }
 
 /** 点数の移動。ロンは放銃者が全額、ツモは他の全員で等分（100 点単位に切り上げ）。 */

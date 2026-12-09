@@ -45,6 +45,7 @@ const D = {
   ichinisan: d('一二三', 500, 0, '刻印の個数 1・2・3 の組がそろう'),
   nankan: d('難関', 1000, 0, 'C1 以上の語を含めて和了る'),
   joushou: d('常勝', 1500, 1, 'この対局で 3 回目以上の和了'),
+  nigate: d('苦手克服', 2000, 1, '自分の苦手な牌（よく間違える牌）を 3 枚以上使って和了る。CPU には付かない'),
 
   isshoku: d('一色', 2000, 2, '全部の牌の刻印が同じ色（面子 2 つの手では倍率なしの 3000 点）', 2),
   doumon: d('同紋', 2000, 2, '全部の牌の刻印が同じ形（面子 2 つの手では倍率なしの 3000 点）', 2),
@@ -54,6 +55,7 @@ const D = {
   chouhaku: d('超博識', 0, 2, '連続正解 30 問以上で和了る', 2),
   nomiss: d('ノーミス完走', 0, 2, '対局を通して 1 問も間違えずに最終局で和了る', 2),
   sanrenpa: d('三連覇', 0, 2, '3 局続けて和了る', 2),
+  jakuten: d('弱点制覇', 2000, 2, '全部の牌が自分の苦手な牌で和了る。CPU には付かない', 2),
 
   tenhou: d('天和', 48000, 3, '親が最初のツモで和了る'),
   chiihou: d('地和', 48000, 3, '子が最初のツモで和了る'),
@@ -162,8 +164,10 @@ function arrangements(hand: number[], tiles: Tile[]): Group[][] | null {
 }
 
 export interface EvalOptions {
-  /** 裏ドラを数える（実際の和了のときだけ。予告では見せない） */
+  /** 裏ドラを数える（実際の和了のときだけ。予告では見せない）。uraFam が無ければ数えない */
   ura?: boolean;
+  /** 和了の時に引いた裏ドラの組 */
+  uraFam?: number;
 }
 
 /**
@@ -243,8 +247,8 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   const dora = s.dora ?? -1;
   const nDora = all.filter((t) => tiles[t].fam === dora).length;
   if (nDora > 0) add(D.dora, { name: `ドラ ${nDora}`, pts: D.dora.pts * nDora });
-  if (opts.ura && riichi && s.ura != null) {
-    const nUra = all.filter((t) => tiles[t].fam === s.ura).length;
+  if (opts.ura && riichi && opts.uraFam != null) {
+    const nUra = all.filter((t) => tiles[t].fam === opts.uraFam).length;
     if (nUra > 0) add(D.ura, { name: `裏ドラ ${nUra}`, pts: D.ura.pts * nUra });
   }
 
@@ -284,6 +288,14 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   }
   if (defs.every((x) => BASIC.has(x.lv ?? ''))) add(D.kiso);
   if (defs.some((x) => VERY_HARD.has(x.lv ?? ''))) add(D.nankan);
+  // 苦手の牌（人だけ。CPU は苦手の表を持たない扱い）
+  const pc = s.cfg.players[winner];
+  if (pc && !pc.isCpu && pc.weak && pc.weak.length > 0) {
+    const weak = new Set(pc.weak);
+    const nWeak = defs.filter((x) => weak.has(x.face)).length;
+    if (nWeak === defs.length) add(D.jakuten);
+    else if (nWeak >= 3) add(D.nigate);
+  }
 
   // 状況
   if (wall === 0) add(type === 'tsumo' ? D.haitei : D.houtei);

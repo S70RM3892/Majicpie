@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Backdrop } from '../ui/Backdrop';
 import { ACHIEVEMENTS, progress, type AchCategory } from './achievements';
-import { CoinBar, CoinIcon } from './CoinBar';
+import { CoinBar, StampIcon } from './CoinBar';
 import { xpNeed } from './economy';
 import { SKINS } from './skins';
 import { useMetaSave } from './store';
 
-const CATS: (AchCategory | 'すべて')[] = ['すべて', '暗記', '対局', '役', '特訓', 'ログイン', '収集', '育成'];
+const CATS: (AchCategory | 'すべて')[] = ['すべて', '暗記', '定着', '対局', '役', '特訓', 'ログイン', '収集', '育成'];
 
 /** 実績と記録の画面 */
 export function Records({ onExit }: { onExit: () => void }) {
@@ -26,10 +26,13 @@ export function Records({ onExit }: { onExit: () => void }) {
     ['役満級', String(c.yakuman)],
     ['特訓', String(c.drills)],
     ['連続ログイン', `${m.loginStreak} 日`],
-    ['ガチャ', `${m.ext.pulls ?? 0} 回`],
+    ['段階上げ', String(m.ext.stageUps ?? 0)],
+    ['復習', String(m.ext.reviews ?? 0)],
+    ['開けた箱', String(m.ext.chestIdx ?? 0)],
     ['スキン', `${m.owned.length} / ${SKINS.length}`],
   ];
-  const done = new Set(m.achievements);
+  // 今の一覧に無い昔の実績（ガチャなど）は数えない
+  const done = new Set(m.achievements.filter((id) => ACHIEVEMENTS.some((a) => a.id === id)));
   const list = ACHIEVEMENTS.filter((a) => (cat === 'すべて' || a.cat === cat) && (!todo || !done.has(a.id)));
   const need = xpNeed(m.level);
 
@@ -57,7 +60,7 @@ export function Records({ onExit }: { onExit: () => void }) {
               次のレベルまで <b>{need - m.xp}</b> 経験値
             </p>
             <p>
-              <CoinIcon /> <b>{m.coins.toLocaleString()}</b> コイン ・ 累計 {(m.ext.coinsEarned ?? 0).toLocaleString()}
+              <StampIcon /> 定着スタンプ <b>{(m.stamps ?? 0).toLocaleString()}</b> 個 ・ 累計 {(m.ext.stampsEarned ?? 0).toLocaleString()}
             </p>
             {c.bestYaku && <p className="dim">最高の手: {c.bestYaku}</p>}
           </div>
@@ -104,10 +107,7 @@ export function Records({ onExit }: { onExit: () => void }) {
                     </span>
                   )}
                 </div>
-                <span className="m-achCoin">
-                  <CoinIcon />
-                  {a.coins}
-                </span>
+                {ok && <span className="m-achCoin">達成</span>}
               </li>
             );
           })}

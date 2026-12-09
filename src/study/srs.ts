@@ -1,11 +1,12 @@
 // 間隔反復（Leitner 方式）の純粋な処理。保存や画面は持たない。
 
-/** 牌 1 つの覚え具合。s=段階 0〜5、d=次に出す時刻（ms）、n=出題回数、l=誤答で戻った回数 */
+/** 牌 1 つの覚え具合。s=段階 0〜5、d=次に出す時刻（ms）、n=出題回数、l=誤答で戻った回数、m=これまでの最高段階 */
 export interface Card {
   s: number;
   d: number;
   n: number;
   l: number;
+  m?: number;
 }
 
 export type Cards = Record<string, Card>;
@@ -22,6 +23,34 @@ export function review(card: Card | undefined, ok: boolean, now: number): Card {
   const prev = card ?? { s: 0, d: now, n: 0, l: 0 };
   const s = ok ? Math.min(MAX_STAGE, prev.s + 1) : 0;
   return { s, d: now + INTERVALS[s], n: prev.n + 1, l: prev.l + (ok || prev.n === 0 ? 0 : 1) };
+}
+
+/** 採点の結果。paid=段階上げのごほうびを払う、reviewed=期限の来た牌の復習として数える */
+export interface Graded {
+  card: Card;
+  from: number;
+  to: number;
+  wasDue: boolean;
+  paid: boolean;
+  reviewed: boolean;
+}
+
+/**
+ * 採点の決まり。段階が上がるのは期限が来た牌か新しい牌に正解したときだけで、
+ * 期限前の正解は段階も期限も変えない（連打で稼げない）。誤答はいつでも段階 0。
+ * ごほうびは「これまでの最高段階を超えた」か「1 日以上あけて思い出せた（段階 2 以上から上がった）」ときだけ払う。
+ * 誤答 → すぐ正解、を繰り返して稼げないようにするため。
+ */
+export function grade(card: Card | undefined, ok: boolean, now: number): Graded {
+  const from = card?.s ?? 0;
+  const wasDue = isDue(card, now);
+  const high = card ? (card.m ?? card.s) : 0;
+  let next: Card;
+  if (!ok || !card || wasDue) next = { ...review(card, ok, now), m: high };
+  else next = { ...card, n: card.n + 1 };
+  const to = next.s;
+  next.m = Math.max(high, to);
+  return { card: next, from, to, wasDue, paid: to > from && (to > high || from >= 2), reviewed: wasDue && from >= 1 };
 }
 
 export function isDue(card: Card | undefined, at: number): boolean {

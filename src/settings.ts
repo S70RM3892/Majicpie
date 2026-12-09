@@ -25,6 +25,10 @@ export interface Prefs {
   bigText: boolean;
   /** 色弱（赤と緑が見分けにくい）向け: 赤/緑に頼る色を青/朱に替え、牌の刻印の色を塗り方でも区別する */
   colorSafe: boolean;
+  /** 1 日の対局の上限（0 は無制限）。息抜きが勉強と睡眠を削らないように */
+  dailyGames: number;
+  /** 23 時から 5 時は新しい対局を始めない */
+  nightStop: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -40,6 +44,8 @@ export const DEFAULT_PREFS: Prefs = {
   autoWin: false,
   bigText: false,
   colorSafe: false,
+  dailyGames: 3,
+  nightStop: true,
 };
 
 const KEY = 'majicpie.prefs.v1';

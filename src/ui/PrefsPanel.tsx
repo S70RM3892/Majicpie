@@ -132,6 +132,26 @@ export function PrefsPanel({ onClose }: { onClose: () => void }) {
           ]}
         />
         <Row
+          label="1 日の対局数"
+          hint="息抜きが勉強を削らないための上限。特訓には上限が無い"
+          k="dailyGames"
+          options={[
+            [2, '2 局'],
+            [3, '3 局'],
+            [5, '5 局'],
+            [0, '無制限'],
+          ]}
+        />
+        <Row
+          label="夜は対局しない"
+          hint="23 時から 5 時は新しい対局を始めない（睡眠を守る）"
+          k="nightStop"
+          options={[
+            [true, 'する'],
+            [false, 'しない'],
+          ]}
+        />
+        <Row
           label="文字の大きさ"
           k="bigText"
           options={[

@@ -3,17 +3,15 @@ import { decks, type DeckKey } from '../data/decks';
 import { Combo, fx } from '../fx';
 import { reward } from '../meta';
 import { getPrefs } from '../settings';
-import { record, weakFaces } from '../stats';
+import { weakFaces } from '../stats';
 import { Backdrop } from '../ui/Backdrop';
-import { FORMAT_LABELS, FORMATS, famLabels, indexDeck, isMeld, makeQuestion, mixFormat, shuffle, type DeckIndex, type Format, type Question } from './questions';
-import { INTERVAL_LABELS, MAX_STAGE, RETRY_GAP, RETRY_MAX, countDue, masteryOf, pickNext, planSession, review, scheduleSummary, type Retry } from './srs';
-import { cardsOf, getDrillPrefs, saveCard, setDrillPrefs, type DrillPrefs } from './store';
+import { answerCard } from './progress';
+import { FORMAT_LABELS, FORMATS, TYPE_STAGE, famLabels, indexDeck, isMeld, judgeTyped, makeQuestion, mixFormat, shuffle, type DeckIndex, type Format, type Question } from './questions';
+import { INTERVAL_LABELS, MAX_STAGE, RETRY_GAP, RETRY_MAX, countDue, masteryOf, pickNext, planSession, scheduleSummary, type Retry } from './srs';
+import { cardsOf, getDrillPrefs, setDrillPrefs, type DrillPrefs } from './store';
 
-const DECKS: [DeckKey, string][] = [
-  ['english', '英単語'],
-  ['englishHard', '英単語（B2 以上）'],
-  ['chemistry', '化学'],
-];
+/** デッキの並び（decks.ts に足されたデッキもそのまま出る） */
+const DECKS = Object.entries(decks).map(([k, d]) => [k as DeckKey, d.name] as const);
 const COUNTS: [number, string][] = [
   [10, '10 問'],
   [20, '20 問'],
@@ -46,9 +44,12 @@ interface Session {
   streak: number;
   best: number;
   coins: number;
+  /** 期限の来た牌を復習した数 */
+  reviewed: number;
 }
 
-type Answer = { ok: boolean; picked: number | number[] };
+/** typed: 綴りの問題で打った文字と「惜しい」（1 文字違い）か */
+type Answer = { ok: boolean; picked: number | number[]; typed?: { text: string; near: boolean } };
 
 /** 出題の候補: 絞り込みの組（+ 近い組）か、デッキの全部。新しい牌は組ごとにまとまって出るよう、組の順をまぜる */
 function poolOf(ix: DeckIndex, only?: string[]): string[] {
@@ -56,8 +57,16 @@ function poolOf(ix: DeckIndex, only?: string[]): string[] {
   return [...new Set(fams.flatMap((f) => f.members.map((m) => m.face)))];
 }
 
-/** 特訓の画面。families を渡すと、その組の牌だけで特訓する */
-export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit: () => void; families?: string[] }): ReactElement {
+/** 綴りの問題を出せる牌か */
+function typable(ix: DeckIndex, stage: number): boolean {
+  return !!ix.deck.typed && stage >= TYPE_STAGE;
+}
+
+/**
+ * 特訓の画面。families を渡すとその組の牌だけ、faces を渡すとその牌だけで特訓する（今日まちがえた牌など）。
+ * title は見出し（既定は「特訓」）。
+ */
+export function Drill({ deckKey, onExit, families, faces, title }: { deckKey: DeckKey; onExit: () => void; families?: string[]; faces?: string[]; title?: string }): ReactElement {
   const [key, setKey] = useState<DeckKey>(deckKey);
   const [prefs, setPrefsState] = useState<DrillPrefs>(getDrillPrefs);
   const [phase, setPhase] = useState<'setup' | 'play' | 'done'>('setup');
@@ -69,9 +78,18 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
   const deck = decks[key];
   const ix = useMemo(() => indexDeck(deck), [deck]);
   const only = useMemo(() => (families?.length ? new Set(families) : undefined), [families]);
-  const pool = useMemo(() => poolOf(ix, families), [ix, families]);
-  const info = useMemo(() => {
+  // 綴りの形はデッキが対応していなければ混合として扱う
+  const format = prefs.format === 'type' && !deck.typed ? 'mix' : prefs.format;
+  const fixed = useMemo(() => (faces ? [...new Set(faces)].filter((f) => ix.byFace.has(f)) : undefined), [faces, ix]);
+  const pool = useMemo(() => {
     void tick;
+    if (fixed) return fixed;
+    const all = poolOf(ix, families);
+    if (format !== 'type') return all;
+    const cards = cardsOf(deck.id);
+    return all.filter((f) => (cards[f]?.s ?? 0) >= TYPE_STAGE);
+  }, [ix, families, fixed, format, deck, tick]);
+  const info = useMemo(() => {
     const cards = cardsOf(deck.id);
     const weak = weakFaces(deck.id);
     return {
@@ -81,7 +99,7 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
       mastery: masteryOf(pool, cards),
       total: pool.length,
     };
-  }, [deck, pool, tick]);
+  }, [deck, pool]);
   const rewarded = useRef(false);
   const top = useRef<HTMLElement>(null);
   // 教科書の途中から開いても、画面の先頭から見せる（対局中の教科書は親の層がスクロールする）
@@ -106,13 +124,18 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
           setPhase('done');
           return;
         }
-        let format: Format;
+        let fmt: Format;
         let bag = s.bag;
-        if (n.retry) format = s.retryFormat[n.face] ?? 'meaning';
-        else if (prefs.format !== 'mix') format = prefs.format;
-        else ({ format, bag } = mixFormat(s.bag, !cards[n.face], Math.random));
+        const stage = cards[n.face]?.s ?? 0;
+        if (n.retry) fmt = s.retryFormat[n.face] ?? 'meaning';
+        else if (format !== 'mix' && (format !== 'type' || typable(ix, stage))) fmt = format;
+        else {
+          ({ format: fmt, bag } = mixFormat(s.bag, !cards[n.face], Math.random));
+          // 混合では、段階 3 以上の牌の半分ほどを綴りにする
+          if (typable(ix, stage) && Math.random() < 0.5) fmt = 'type';
+        }
         s = { ...s, fresh: n.fresh, retry: n.rest, bag };
-        const question = makeQuestion(ix, n.face, format, Math.random, only);
+        const question = makeQuestion(ix, n.face, fmt, Math.random, only);
         if (!question) continue;
         setSes(s);
         setQ(question);
@@ -121,12 +144,12 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
         return;
       }
     },
-    [deck, ix, only, prefs.format],
+    [deck, ix, only, format],
   );
 
-  const start = (faces?: string[]) => {
+  const start = (list?: string[]) => {
     const cards = cardsOf(deck.id);
-    const fresh = faces ?? planSession(pool, cards, weakFaces(deck.id), Date.now(), prefs.count);
+    const fresh = list ?? (fixed ? shuffle(Math.random, fixed) : planSession(pool, cards, weakFaces(deck.id), Date.now(), prefs.count));
     if (!fresh.length) return;
     rewarded.current = false;
     setPhase('play');
@@ -143,21 +166,26 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
       streak: 0,
       best: 0,
       coins: 0,
+      reviewed: 0,
     });
   };
 
-  const answer = (picked: number | number[]) => {
+  const answer = (picked: number | number[], text?: string) => {
     if (!q || !ses || ans) return;
-    const ok = Array.isArray(picked)
-      ? isMeld(
-          ix,
-          picked.map((i) => (q.format === 'meld' ? q.pieces[i].face : '')),
-        )
-      : picked === q.correct;
-    const now = Date.now();
-    const cards = cardsOf(deck.id);
-    saveCard(deck.id, q.face, review(cards[q.face], ok, now));
-    record(deck.id, q.face, ok);
+    let typed: Answer['typed'];
+    let ok: boolean;
+    if (q.format === 'type') {
+      const verdict = judgeTyped(text ?? '', q.accept);
+      ok = verdict === 'ok';
+      typed = { text: text ?? '', near: verdict === 'near' };
+    } else
+      ok = Array.isArray(picked)
+        ? isMeld(
+            ix,
+            picked.map((i) => (q.format === 'meld' ? q.pieces[i].face : '')),
+          )
+        : picked === q.correct;
+    const graded = answerCard(deck.id, q.face, ok, q.format === 'type' ? 'typed' : 'drill');
     const streak = ok ? ses.streak + 1 : 0;
     const got = reward({ t: 'quiz', ok, streak });
     if (!ok) fx('wrong');
@@ -177,8 +205,9 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
       streak,
       best: Math.max(ses.best, streak),
       coins: ses.coins + (got?.coins ?? 0),
+      reviewed: ses.reviewed + (graded.wasDue && graded.from >= 1 ? 1 : 0),
     });
-    setAns({ ok, picked });
+    setAns({ ok, picked, typed });
   };
 
   const next = () => ses && advance(ses);
@@ -222,6 +251,8 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
         }
         return;
       }
+      // 綴りは入力欄が Enter を受ける。文字キーを選択肢に取られないようにする
+      if (q.format === 'type') return;
       const n = q.format === 'meld' ? 6 : 4;
       let i = '123456'.indexOf(k);
       if (i < 0) i = KEYS.indexOf(k);
@@ -250,9 +281,9 @@ export function Drill({ deckKey, onExit, families }: { deckKey: DeckKey; onExit:
       <button className="quit" onClick={phase === 'play' ? stop : onExit}>
         {phase === 'play' ? '× やめる' : '← 戻る'}
       </button>
-      {phase === 'setup' && <Setup {...{ dk: key, setKey, prefs, update, info, families, ix, start }} />}
+      {phase === 'setup' && <Setup {...{ dk: key, setKey, prefs, update, info, families, ix, start, fixed: !!fixed, title, format }} />}
       {phase === 'play' && ses && q && <Play {...{ ix, q, ans, sel, ses, toggle, answer, next }} />}
-      {phase === 'done' && ses && <Result {...{ ix, ses, deckId: deck.id, start, again: () => setPhase('setup'), onExit }} />}
+      {phase === 'done' && ses && <Result {...{ ix, ses, deckId: deck.id, start, again: () => setPhase('setup'), onExit, title }} />}
     </main>
   );
 }
@@ -285,15 +316,25 @@ function Setup(props: {
   families?: string[];
   ix: DeckIndex;
   start: () => void;
+  /** faces で牌を決めて始めた（問題数とデッキは選ばない） */
+  fixed: boolean;
+  title?: string;
+  /** 実際に使う出題の形（綴りに対応しないデッキでは混合） */
+  format: DrillPrefs['format'];
 }) {
-  const { prefs, update, info, families, ix } = props;
+  const { prefs, update, info, families, ix, fixed, format } = props;
   const labels = families?.map((id) => ix.fams.get(id)?.label).filter(Boolean);
-  const none = prefs.count === 0 && info.due === 0;
+  const none = info.total === 0 || (!fixed && prefs.count === 0 && info.due === 0);
+  const blocked = format === 'type' && info.total === 0 && !fixed;
   return (
     <>
-      <h1 className="logo">特訓</h1>
+      <h1 className="logo">{props.title ?? '特訓'}</h1>
       <section className="dsetup">
-        {labels?.length ? (
+        {fixed ? (
+          <p className="only sa">
+            <b>{info.total}</b> 枚 <span className="dim">（{ix.deck.name}）</span>
+          </p>
+        ) : labels?.length ? (
           <p className="only sa">
             <b>{labels[0]}</b>
             {labels.length > 1 && <span className="dim"> と近い組 {labels.slice(1).join('・')}</span>}
@@ -335,27 +376,34 @@ function Setup(props: {
             <button className={prefs.format === 'mix' ? 'on' : ''} onClick={() => update({ ...prefs, format: 'mix' })}>
               混合
             </button>
-            {FORMATS.map((f) => (
-              <button key={f} className={prefs.format === f ? 'on' : ''} onClick={() => update({ ...prefs, format: f })}>
+            {[...FORMATS, ...(ix.deck.typed ? (['type'] as const) : [])].map((f) => (
+              <button key={f} className={format === f ? 'on' : ''} onClick={() => update({ ...prefs, format: f })}>
                 {FORMAT_LABELS[f]}
               </button>
             ))}
           </div>
-          <h2>問題数</h2>
-          <div className="choice">
-            {COUNTS.map(([n, label]) => (
-              <button key={n} className={prefs.count === n ? 'on' : ''} onClick={() => update({ ...prefs, count: n })}>
-                {label}
-                {n === 0 && ` (${info.due})`}
-              </button>
-            ))}
-          </div>
+          {!fixed && (
+            <>
+              <h2>問題数</h2>
+              <div className="choice">
+                {COUNTS.map(([n, label]) => (
+                  <button key={n} className={prefs.count === n ? 'on' : ''} onClick={() => update({ ...prefs, count: n })}>
+                    {label}
+                    {n === 0 && ` (${info.due})`}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
         <div className="sd">
           <button className="start" disabled={none} onClick={() => props.start()}>
-            {none ? '今日の復習は終わり' : '特訓を始める'}
+            {blocked ? '綴りに出せる牌がまだ無い' : info.total === 0 ? '出す牌が無い' : none ? '今日の復習は終わり' : '特訓を始める'}
           </button>
-          <p className="dim">出る順: 期限が来た牌 → 対局で間違えた牌 → まだ見ていない牌。正解で間隔が伸び（10 分・1 日・3 日・1 週・3 週）、間違えると最初に戻る。キーは 1〜4 / A〜D、次へは Enter。</p>
+          <p className="dim">
+            出る順: 期限が来た牌 → 対局で間違えた牌 → まだ見ていない牌。段階が上がるのは期限が来た牌か新しい牌に正解したときだけで、期限前の正解では変わらない。間違えると最初に戻る。キーは 1〜4 / A〜D、次へは Enter。
+            {ix.deck.typed && ' 綴りの問題は段階 3 以上の牌に出る。'}
+          </p>
         </div>
       </section>
     </>
@@ -374,7 +422,7 @@ function pieceClass(text: string): string {
   return n > 16 ? 'xlong' : n > 11 ? 'long' : n > 7 ? 'mid' : '';
 }
 
-function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: number[]; ses: Session; toggle: (i: number) => void; answer: (p: number | number[]) => void; next: () => void }) {
+function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: number[]; ses: Session; toggle: (i: number) => void; answer: (p: number | number[], text?: string) => void; next: () => void }) {
   const { ix, q, ans, sel, ses } = props;
   const stage = cardsOf(ix.deck.id)[q.face]?.s ?? 0;
   const isRetry = (ses.tries[q.face] ?? 0) > (ans ? 1 : 0);
@@ -441,6 +489,7 @@ function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: numb
             })}
           </div>
         )}
+        {q.format === 'type' && <TypeBox q={q} ans={ans} submit={(text) => props.answer(-1, text)} />}
         {q.format === 'meld' && !ans && (
           <button className="dgo mk" disabled={sel.length !== 3} onClick={() => props.answer(sel)}>
             {sel.length === 3 ? '面子にする（Enter）' : `あと ${3 - sel.length} 枚`}
@@ -449,6 +498,44 @@ function Play(props: { ix: DeckIndex; q: Question; ans: Answer | null; sel: numb
         {ans && <Feedback ix={ix} q={q} ok={ans.ok} famLabel={fam.label} next={props.next} />}
       </section>
     </div>
+  );
+}
+
+/** 綴りを打つ: 意味と頭文字・文字数を見せ、大きな入力欄に打って Enter */
+function TypeBox({ q, ans, submit }: { q: Extract<Question, { format: 'type' }>; ans: Answer | null; submit: (text: string) => void }) {
+  const [text, setText] = useState('');
+  return (
+    <form
+      className="dtype"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ans && text.trim()) submit(text);
+      }}
+    >
+      <div className={`bigtile rev ${lenClass(q.prompt)}`}>{q.prompt}</div>
+      <p className="hint">{q.hint}</p>
+      <div className={`field ${ans ? (ans.ok ? 'right' : ans.typed?.near ? 'near' : 'bad') : ''}`}>
+        <input
+          value={ans?.typed?.text ?? text}
+          onChange={(e) => setText(e.target.value)}
+          readOnly={!!ans}
+          autoFocus
+          autoComplete="off"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="done"
+          aria-label="綴り"
+          placeholder="ここに打つ"
+        />
+        {!ans && (
+          <button type="submit" className="dgo" disabled={!text.trim()}>
+            決定
+          </button>
+        )}
+      </div>
+      {ans?.typed?.near && <p className="near">惜しい。1 文字違う</p>}
+    </form>
   );
 }
 
@@ -487,7 +574,7 @@ function Feedback({ ix, q, ok, famLabel, next }: { ix: DeckIndex; q: Question; o
   );
 }
 
-function Result(props: { ix: DeckIndex; ses: Session; deckId: string; start: (faces?: string[]) => void; again: () => void; onExit: () => void }) {
+function Result(props: { ix: DeckIndex; ses: Session; deckId: string; start: (faces?: string[]) => void; again: () => void; onExit: () => void; title?: string }) {
   const { ix, ses, deckId } = props;
   const first = ses.log.filter((l) => !l.retry);
   const right = first.filter((l) => l.ok).length;
@@ -501,7 +588,7 @@ function Result(props: { ix: DeckIndex; ses: Session; deckId: string; start: (fa
   const formats = new Set(ses.log.map((l) => l.format));
   return (
     <>
-      <h1 className="logo">特訓の結果</h1>
+      <h1 className="logo">{props.title ? `${props.title}の結果` : '特訓の結果'}</h1>
       <section className="dres">
         <div className="score">
           <div className="rate" style={{ ['--p' as string]: `${Math.round(rate * 100)}` }}>
@@ -515,6 +602,11 @@ function Result(props: { ix: DeckIndex; ses: Session; deckId: string; start: (fa
             <p>
               覚えた（段階が上がった） <b>{learned}</b> 枚
             </p>
+            {ses.reviewed > 0 && (
+              <p>
+                期限の来た牌の復習 <b>{ses.reviewed}</b> 枚
+              </p>
+            )}
             <p>
               最大コンボ <b>{ses.best}</b>
               {ses.coins > 0 && (

@@ -66,7 +66,10 @@ export interface ProgressSnapshot {
 }
 
 export interface RewardResult {
+  /** 第 3 版から常に 0（コインは廃止） */
   coins: number;
+  /** 増えた定着スタンプ */
+  stamps?: number;
   xp: number;
   levelUp: number | null;
   /** 新しく達成した実績の名前 */
@@ -81,7 +84,7 @@ export function useMeta(): MetaState {
   return useMetaSave();
 }
 
-/** 出来事に応じてコイン・経験値・実績を与える。演出（fx）もこの中で出す。 */
+/** 出来事に応じて経験値・記録・実績を与える。スタンプは stage / dojo だけ（箱は openChest）。演出（fx）もこの中で出す。 */
 export function reward(ev: RewardEvent): RewardResult {
   return giveReward(ev);
 }
@@ -91,10 +94,10 @@ export function applySkins(): void {
   apply();
 }
 
-/** ホーム上部の小さな表示（レベル・経験値・コイン） */
+/** ホーム上部の小さな表示（レベル・経験値・スタンプ） */
 export const CoinBar: () => ReactElement | null = Bar;
 
-/** ガチャの画面 */
+/** ごほうびの画面（箱・交換所・条件つきスキン）。名前は昔のガチャのまま */
 export const Gacha: (props: { onExit: () => void }) => ReactElement | null = GachaScreen;
 
 /** スキンの着せ替えの画面 */
@@ -110,6 +113,11 @@ export { SKINS, SLOTS, SLOT_NAMES, DEFAULTS, skinVars, type SkinDef } from './sk
 export { ACHIEVEMENTS } from './achievements';
 export { SkinPreview } from './Preview';
 export { xpNeed } from './economy';
+
+// ── 第 3 版: 定着スタンプとスキンの解放 ──
+export { setProgressSource, unlockState, buy, claimable, openChest, chestState, CHEST_SEQ, type UnlockState, type ChestState, type ChestResult } from './rewards';
+export { exportMeta, importMeta } from './sync';
+export { COND_KINDS, unlockLabel, type Unlock, type CondKind } from './unlocks';
 
 // 読み込んだ時点で一度反映しておく（統合側の applySkins() 呼び出しより前の一瞬も既定以外の色になるように）
 apply();

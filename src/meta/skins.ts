@@ -1,9 +1,14 @@
 // スキンの一覧。絵のファイルは使わず、全部「CSS 変数の値の組」で表す。
 import type { Rarity, Skin, SkinSlot } from './index';
+import { unlockFor, type Unlock } from './unlocks';
 
 export interface SkinDef extends Skin {
   vars: Record<string, string>;
+  /** 手に入れ方（スタンプで交換 / 覚え具合の条件 / 再テスト）。一覧の最後でまとめて付ける */
+  unlock: Unlock;
 }
+
+type RawSkin = Omit<SkinDef, 'unlock'>;
 
 export const SLOTS: SkinSlot[] = ['tile', 'table', 'world', 'cutin', 'fx', 'frame'];
 export const SLOT_NAMES: Record<SkinSlot, string> = { tile: '牌', table: '卓', world: '背景', cutin: 'カットイン', fx: '粒', frame: '枠' };
@@ -33,7 +38,7 @@ export function contrast(a: string, b: string): number {
 type Base = [id: string, name: string, rarity: Rarity, desc: string];
 
 // 牌: 表・厚み・背・背の影・文字（+ 表の飾り）
-function tile([id, name, rarity, desc]: Base, face: string, side: string, back: string, back2: string, ink: string, art = 'none'): SkinDef {
+function tile([id, name, rarity, desc]: Base, face: string, side: string, back: string, back2: string, ink: string, art = 'none'): RawSkin {
   const light = luminance(face) > 0.4;
   return {
     id: `tile.${id}`, slot: 'tile', name, rarity, desc,
@@ -49,7 +54,7 @@ function tile([id, name, rarity, desc]: Base, face: string, side: string, back: 
 }
 
 // 卓: 天板・面の色違い 2 つ・縁・縁の厚み
-function table([id, name, rarity, desc]: Base, felt: string, felt2: string, felt3: string, rim: string, rimEdge: string): SkinDef {
+function table([id, name, rarity, desc]: Base, felt: string, felt2: string, felt3: string, rim: string, rimEdge: string): RawSkin {
   return { id: `table.${id}`, slot: 'table', name, rarity, desc, vars: { '--felt': felt, '--felt2': felt2, '--felt3': felt3, '--rim': rim, '--rimEdge': rimEdge } };
 }
 
@@ -57,7 +62,7 @@ type Tones = string | [string, string, string];
 const tones = (t: Tones): [string, string, string] => (typeof t === 'string' ? [t, mix(t, '#000000', 0.07), mix(t, '#000000', 0.14)] : t);
 
 // 背景: 空 3 段・惑星 3 色・輪・月・山並み 3 層（各 3 色）・星
-function world([id, name, rarity, desc]: Base, sky: string[], planet: string[], ring: string, moon: string, a: Tones, b: Tones, c: Tones, star = 'transparent'): SkinDef {
+function world([id, name, rarity, desc]: Base, sky: string[], planet: string[], ring: string, moon: string, a: Tones, b: Tones, c: Tones, star = 'transparent'): RawSkin {
   const vars: Record<string, string> = { '--ring': ring, '--moon': moon, '--star': star };
   sky.forEach((v, i) => (vars[`--sky${i + 1}`] = v));
   planet.forEach((v, i) => (vars[i ? `--planet${i + 1}` : '--planet'] = v));
@@ -65,15 +70,15 @@ function world([id, name, rarity, desc]: Base, sky: string[], planet: string[], 
   return { id: `world.${id}`, slot: 'world', name, rarity, desc, vars };
 }
 
-function cutin([id, name, rarity, desc]: Base, c1: string, c2: string, bg: string): SkinDef {
+function cutin([id, name, rarity, desc]: Base, c1: string, c2: string, bg: string): RawSkin {
   return { id: `cutin.${id}`, slot: 'cutin', name, rarity, desc, vars: { '--cut1': c1, '--cut2': c2, '--cutBg': bg } };
 }
 
-function particles([id, name, rarity, desc]: Base, ...c: [string, string, string, string]): SkinDef {
+function particles([id, name, rarity, desc]: Base, ...c: [string, string, string, string]): RawSkin {
   return { id: `fx.${id}`, slot: 'fx', name, rarity, desc, vars: { '--fx1': c[0], '--fx2': c[1], '--fx3': c[2], '--fx4': c[3] } };
 }
 
-function frame([id, name, rarity, desc]: Base, f1: string, f2: string): SkinDef {
+function frame([id, name, rarity, desc]: Base, f1: string, f2: string): RawSkin {
   return { id: `frame.${id}`, slot: 'frame', name, rarity, desc, vars: { '--frame1': f1, '--frame2': f2 } };
 }
 
@@ -82,7 +87,7 @@ const corner = (c: string) => `linear-gradient(135deg, ${c} 0 9%, transparent 9%
 const stripe = (...c: string[]) => `linear-gradient(90deg, ${c.map((v, i) => `${v} ${(i * 100) / c.length}% ${((i + 1) * 100) / c.length}%`).join(', ')}) top / 100% 6px no-repeat`;
 const dots = (c: string) => `radial-gradient(circle at 84% 13%, ${c} 0 3px, transparent 3.5px), radial-gradient(circle at 15% 87%, ${c} 0 2.5px, transparent 3px), radial-gradient(circle at 76% 80%, ${c} 0 1.5px, transparent 2px)`;
 
-export const SKINS: SkinDef[] = [
+const RAW: RawSkin[] = [
   // ── 牌（32） ──
   tile(['ivory', '象牙', 'N', '基地の標準品。どの星でも読みやすい。'], '#f8f2e2', '#ded3b8', '#e98a2b', '#b86414', '#27304d'),
   tile(['blue', '白×青', 'N', '観測隊の制服と同じ配色。'], '#fbfdff', '#d3dce9', '#3a78c9', '#25538f', '#1f2d4d'),
@@ -228,10 +233,18 @@ export const SKINS: SkinDef[] = [
   frame(['star', '星の冠', 'SSR', '星図の紫に、光の白。'], '#fff4cf', '#7d63b8'),
 ];
 
-export const BY_ID = new Map(SKINS.map((s) => [s.id, s]));
 /** 各枠の最初の 1 個が既定（最初から持っている） */
-export const DEFAULTS = Object.fromEntries(SLOTS.map((slot) => [slot, SKINS.find((s) => s.slot === slot)!.id])) as Record<SkinSlot, string>;
+export const DEFAULTS = Object.fromEntries(SLOTS.map((slot) => [slot, RAW.find((s) => s.slot === slot)!.id])) as Record<SkinSlot, string>;
 export const DEFAULT_IDS = new Set(Object.values(DEFAULTS));
+
+const nth = new Map<string, number>();
+export const SKINS: SkinDef[] = RAW.map((s) => {
+  const key = `${s.slot}.${s.rarity}`;
+  const i = nth.get(key) ?? 0;
+  nth.set(key, i + 1);
+  return { ...s, unlock: unlockFor(s.id, s.rarity, i, DEFAULT_IDS.has(s.id)) };
+});
+export const BY_ID = new Map(SKINS.map((s) => [s.id, s]));
 
 /** 既定の値の組（未装備の変数を埋めるため） */
 export function skinVars(equipped: Record<SkinSlot, string>): Record<string, string> {

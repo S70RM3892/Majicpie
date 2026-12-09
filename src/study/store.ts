@@ -20,19 +20,34 @@ export function cardsOf(deckId: string): Cards {
   return load()[deckId] ?? {};
 }
 
-export function saveCard(deckId: string, face: string, card: Card): void {
-  const store = load();
-  (store[deckId] ??= {})[face] = card;
+/** 全デッキの記録（同期と集計に使う） */
+export function allCards(): Record<string, Cards> {
+  return load();
+}
+
+/** 記録を丸ごと入れ替える（同期で合成したあと） */
+export function replaceCards(next: Record<string, Cards>): void {
+  cache = next;
+  write();
+}
+
+function write(): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(store));
+    localStorage.setItem(KEY, JSON.stringify(load()));
   } catch {
     // 保存できなくても特訓は続けられる
   }
 }
 
+export function saveCard(deckId: string, face: string, card: Card): void {
+  const store = load();
+  (store[deckId] ??= {})[face] = card;
+  write();
+}
+
 /** 特訓の設定（出題の形と問題数） */
 export interface DrillPrefs {
-  format: 'mix' | 'meaning' | 'reverse' | 'family' | 'odd' | 'meld';
+  format: 'mix' | 'meaning' | 'reverse' | 'family' | 'odd' | 'meld' | 'type';
   /** 0 は「今日の期限の分ぜんぶ」 */
   count: number;
 }

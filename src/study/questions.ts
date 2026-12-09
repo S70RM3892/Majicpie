@@ -2,7 +2,8 @@
 // 同じ kind を優先し、自分の組・近い組（related）の牌と、正解と同じ答えは選択肢に入れない。
 import type { Deck, FamilyDef, TileDef } from '../engine/types';
 
-export type Format = 'meaning' | 'reverse' | 'family' | 'odd' | 'meld';
+export type Format = 'meaning' | 'reverse' | 'family' | 'odd' | 'meld' | 'type';
+/** 選択式の 5 種（混合で 1 巡ずつ回す）。綴り（type）は段階 3 以上の牌にだけ別に出す */
 export const FORMATS: Format[] = ['meaning', 'reverse', 'family', 'odd', 'meld'];
 export const FORMAT_LABELS: Record<Format, string> = {
   meaning: '表 → 意味',
@@ -10,7 +11,10 @@ export const FORMAT_LABELS: Record<Format, string> = {
   family: '組当て',
   odd: '仲間外れ',
   meld: '面子づくり',
+  type: '綴り',
 };
+/** 綴りの問題を出す段階（これ以上の牌にだけ出す） */
+export const TYPE_STAGE = 3;
 
 export type Rng = () => number;
 
@@ -24,7 +28,9 @@ export interface Piece {
 export type Question =
   | { format: 'meaning' | 'reverse' | 'family'; face: string; fam: string; def: TileDef; ask: string; prompt: string; sub?: string; choices: string[]; correct: number; notes: string[] }
   | { format: 'odd'; face: string; fam: string; def: TileDef; ask: string; pieces: Piece[]; correct: number }
-  | { format: 'meld'; face: string; fam: string; def: TileDef; ask: string; pieces: Piece[]; correct: number[] };
+  | { format: 'meld'; face: string; fam: string; def: TileDef; ask: string; pieces: Piece[]; correct: number[] }
+  /** 綴りを打つ。prompt=意味、hint=頭文字と文字数、accept=正解にする綴り（同じ意味の別の牌も含む） */
+  | { format: 'type'; face: string; fam: string; def: TileDef; ask: string; prompt: string; hint: string; accept: string[] };
 
 export interface DeckIndex {
   deck: Deck;
@@ -286,13 +292,59 @@ function makeMeld(ix: DeckIndex, p: Piece, rng: Rng): Question | null {
   return { format: 'meld', face: p.face, fam: p.fam, def: p.def, ask: '同じ組の 3 枚を選んで面子をつくる', pieces, correct };
 }
 
+/** 頭文字と文字数。空白やハイフンは見せる（熟語の切れ目が分かるように） */
+export function spellHint(face: string): string {
+  const chars = [...face.trim()];
+  const letters = chars.filter((c) => /\p{L}/u.test(c)).length;
+  const shape = chars.map((c, i) => (i === 0 ? c : /\p{L}/u.test(c) ? '_' : c)).join(' ');
+  return `${shape}（${letters} 文字）`;
+}
+
+function makeType(ix: DeckIndex, p: Piece): Question | null {
+  if (!ix.deck.typed) return null;
+  const accept = new Set([p.face]);
+  for (const f of ix.deck.families) for (const m of f.members) if (m.answer === p.def.answer) accept.add(m.face);
+  return { format: 'type', face: p.face, fam: p.fam, def: p.def, ask: 'この意味の語を綴りで打つ', prompt: p.def.answer, hint: spellHint(p.face), accept: [...accept] };
+}
+
 const MAKERS: Record<Format, (ix: DeckIndex, p: Piece, rng: Rng) => Question | null> = {
   meaning: makeMeaning,
   reverse: makeReverse,
   family: makeFamily,
   odd: makeOdd,
   meld: makeMeld,
+  type: makeType,
 };
+
+/** 打った綴りをそろえる: 大文字小文字・前後の空白・中の空白の数は問わない */
+export function normalizeSpelling(s: string): string {
+  return s.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** 1 文字の置き換え・抜け・余分・隣どうしの入れ替えなら true */
+function oneOff(a: string, b: string): boolean {
+  const x = [...a];
+  const y = [...b];
+  if (Math.abs(x.length - y.length) > 1) return false;
+  if (x.length === y.length) {
+    const diff = x.map((c, i) => (c === y[i] ? -1 : i)).filter((i) => i >= 0);
+    if (diff.length === 1) return true;
+    return diff.length === 2 && diff[1] === diff[0] + 1 && x[diff[0]] === y[diff[1]] && x[diff[1]] === y[diff[0]];
+  }
+  const [s, l] = x.length < y.length ? [x, y] : [y, x];
+  let i = 0;
+  while (i < s.length && s[i] === l[i]) i++;
+  return s.slice(i).join('') === l.slice(i + 1).join('');
+}
+
+/** 綴りの採点。'near' は 1 文字違い（「惜しい」と出して誤答にする） */
+export function judgeTyped(input: string, accept: string[]): 'ok' | 'near' | 'ng' {
+  const got = normalizeSpelling(input);
+  if (!got) return 'ng';
+  const want = accept.map(normalizeSpelling);
+  if (want.includes(got)) return 'ok';
+  return want.some((w) => oneOff(got, w)) ? 'near' : 'ng';
+}
 
 /** 問題をつくる。その形がつくれない牌なら、表 → 意味 に切り替える */
 export function makeQuestion(ix: DeckIndex, face: string, format: Format, rng: Rng, prefer?: Set<string>): Question | null {
