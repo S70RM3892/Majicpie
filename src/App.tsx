@@ -3,6 +3,7 @@ import { decks, type DeckKey } from './data/decks';
 import { createGame, step } from './engine/game';
 import type { Deck, GameConfig } from './engine/types';
 import { artToAvatar, fileToArt, loadProfile, saveProfile, type Profile } from './profile';
+import { usePrefs } from './settings';
 import { weakItems, weightsFor } from './stats';
 import { Avatar } from './ui/Avatar';
 import { Backdrop } from './ui/Backdrop';
@@ -62,6 +63,12 @@ export function App() {
     const id = setTimeout(() => setTryCutin(0), 3000);
     return () => clearTimeout(id);
   }, [tryCutin]);
+  // 画面全体に効く設定は <html> のクラスで切り替える
+  const prefs = usePrefs();
+  useEffect(() => {
+    document.documentElement.classList.toggle('bigText', prefs.bigText);
+    document.documentElement.classList.toggle('colorSafe', prefs.colorSafe);
+  }, [prefs.bigText, prefs.colorSafe]);
   const setProfile = (p: Profile) => {
     setProfileState(p);
     saveProfile(p);

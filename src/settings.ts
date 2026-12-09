@@ -23,6 +23,8 @@ export interface Prefs {
   autoWin: boolean;
   /** 文字を大きく */
   bigText: boolean;
+  /** 色弱（赤と緑が見分けにくい）向け: 赤/緑に頼る色を青/朱に替え、牌の刻印の色を塗り方でも区別する */
+  colorSafe: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -37,6 +39,7 @@ export const DEFAULT_PREFS: Prefs = {
   quizSeconds: 0,
   autoWin: false,
   bigText: false,
+  colorSafe: false,
 };
 
 const KEY = 'majicpie.prefs.v1';

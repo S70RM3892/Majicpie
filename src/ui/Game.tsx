@@ -53,29 +53,43 @@ const SEAT_COLORS = ['#f08a2e', '#2ea69a', '#7d63b8', '#f2c230'];
 
 /** 牌の上に彫る組の印。筒子の丸・索子の竹・菱の 3 種を、麻雀牌の 3 色（赤・緑・紺）と 1〜3 個の数で描き分ける。 */
 const INKS = ['#c5402d', '#1e7a52', '#28407c'];
+/** 色弱サポートの 3 色（Okabe–Ito の配色から、朱・黒・青）。色に加えて塗り方でも区別する: 0=塗り 1=白抜き 2=塗り+下線 */
+const SAFE_INKS = ['#d55e00', '#1b1f2a', '#0072b2'];
 function Emblem({ fam }: { fam: number }) {
+  const safe = usePrefs().colorSafe;
   const shape = fam % 3;
-  const ink = INKS[Math.floor(fam / 3) % 3];
+  const k = Math.floor(fam / 3) % 3;
+  const ink = (safe ? SAFE_INKS : INKS)[k];
   const n = (Math.floor(fam / 9) % 3) + 1;
+  const hollow = safe && k === 1;
+  const paint = hollow ? { fill: '#f8f2e2', stroke: ink, strokeWidth: 1.8 } : { fill: ink };
   return (
-    <svg className="emblem" viewBox={`0 0 ${n * 14} 14`} aria-hidden>
+    <svg className="emblem" viewBox={`0 0 ${n * 14} ${safe ? 18 : 14}`} aria-hidden>
       {Array.from({ length: n }, (_, i) => {
         const cx = i * 14 + 7;
+        const line = safe && k === 2 && <rect x={cx - 5} y={15.2} width={10} height={2.4} rx={1.2} fill={ink} />;
         if (shape === 0)
           return (
             <g key={i}>
               <circle cx={cx} cy={7} r={5} fill="none" stroke={ink} strokeWidth={2.2} />
-              <circle cx={cx} cy={7} r={1.7} fill={ink} />
+              {!hollow && <circle cx={cx} cy={7} r={1.7} fill={ink} />}
+              {line}
             </g>
           );
         if (shape === 1)
           return (
             <g key={i}>
-              <rect x={cx - 2.7} y={0.8} width={5.4} height={12.4} rx={2.3} fill={ink} />
-              <rect x={cx - 2.7} y={6.2} width={5.4} height={1.6} fill="#f8f2e2" />
+              <rect x={cx - 2.7} y={1} width={5.4} height={12} rx={2.3} {...paint} />
+              {!hollow && <rect x={cx - 2.7} y={6.2} width={5.4} height={1.6} fill="#f8f2e2" />}
+              {line}
             </g>
           );
-        return <rect key={i} x={cx - 4.1} y={2.9} width={8.2} height={8.2} rx={1.5} fill={ink} transform={`rotate(45 ${cx} 7)`} />;
+        return (
+          <g key={i}>
+            <rect x={cx - 3.9} y={3.1} width={7.8} height={7.8} rx={1.5} {...paint} transform={`rotate(45 ${cx} 7)`} />
+            {line}
+          </g>
+        );
       })}
     </svg>
   );

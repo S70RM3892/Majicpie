@@ -123,6 +123,15 @@ export function PrefsPanel({ onClose }: { onClose: () => void }) {
           ]}
         />
         <Row
+          label="色弱サポート"
+          hint="赤と緑が見分けにくい人向け。正誤や点の色を青/朱に替え、刻印の 3 色を「塗り・白抜き・下線つき」でも区別する"
+          k="colorSafe"
+          options={[
+            [false, 'なし'],
+            [true, 'あり'],
+          ]}
+        />
+        <Row
           label="文字の大きさ"
           k="bigText"
           options={[

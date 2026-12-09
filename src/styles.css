@@ -523,3 +523,15 @@ html.bigText .choices button { font-size: 17px; }
   html.bigText .tile.small:not(.mini) { font-size: 11px; height: 24px; }
   html.bigText .choices button { font-size: 15px; }
 }
+
+/* ── 色弱サポート: 赤/緑の対を、青/朱の対に替える（Okabe–Ito の配色） ─────────── */
+html.colorSafe { --green: #0072b2; --coral: #d55e00; }
+html.colorSafe .sign i:nth-child(3) { color: #0072b2; }
+html.colorSafe .tile .emblem { height: 16px; }
+html.colorSafe .tile.small .emblem { height: 11px; }
+html.colorSafe .tile.small.mini .emblem { height: 9px; }
+@media (max-height: 500px) {
+  html.colorSafe .tile .emblem { height: 11px; }
+  html.colorSafe .tile.small .emblem { height: 9px; }
+  html.colorSafe .tile.small.mini .emblem { height: 7px; }
+}
