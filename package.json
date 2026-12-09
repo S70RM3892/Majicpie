@@ -11,8 +11,7 @@
     "data:english": "node scripts/build-english.mjs"
   },
   "dependencies": {
-    "@fontsource/dela-gothic-one": "5.3.1",
-    "@fontsource/oxanium": "5.3.1",
+    "@fontsource/m-plus-rounded-1c": "5.3.1",
     "@supabase/supabase-js": "2.120.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

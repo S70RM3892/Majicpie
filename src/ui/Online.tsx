@@ -8,6 +8,7 @@ import { createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, wat
 import { pack, unpack } from '../online/serialize';
 import { loadProfile, saveProfile, type Profile } from '../profile';
 import { Avatar } from './Avatar';
+import { Backdrop } from './Backdrop';
 import { Game } from './Game';
 
 /** 自分の手番で考えられる時間 */
@@ -67,10 +68,12 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
       ← 戻る
     </button>
   );
-  if (account === undefined) return <main className="home online">読み込み中…</main>;
+  if (account === undefined) return <main className="home online">
+        <Backdrop />読み込み中…</main>;
   if (account === null)
     return (
       <main className="home online">
+        <Backdrop />
         <h1 className="logo">オンライン対戦</h1>
         <AuthForm onDone={setAccount} />
         {back}
@@ -90,6 +93,7 @@ export function Online({ config, showGroups, onExit }: { config: RoomConfig; sho
     );
   return (
     <main className="home online">
+        <Backdrop />
       <h1 className="logo">オンライン対戦</h1>
       <section>
         <h2>アカウント</h2>
@@ -252,6 +256,7 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
     if (me < 0)
       return (
         <main className="home online">
+        <Backdrop />
           <p>この部屋は対局中で、席がありません。</p>
           <button onClick={() => onExit()}>戻る</button>
         </main>
@@ -292,6 +297,7 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
 
   return (
     <main className="home online">
+        <Backdrop />
       <h1 className="logo">部屋</h1>
       <section>
         <h2>部屋コード（友達に伝える）</h2>

@@ -7,7 +7,7 @@ export function Avatar({ src, name, cpu, className = '' }: { src?: string | null
       {src ? (
         <img src={src} alt="" />
       ) : (
-        <span className="initial" style={{ background: `linear-gradient(140deg, hsl(${hue} 70% 46%), hsl(${(hue + 50) % 360} 75% 24%))` }}>
+        <span className="initial" style={{ background: `hsl(${hue} 42% 52%)` }}>
           {cpu ? '機' : [...name.trim()][0] ?? '?'}
         </span>
       )}

@@ -5,6 +5,7 @@ import type { Deck, GameConfig } from './engine/types';
 import { artToAvatar, fileToArt, loadProfile, saveProfile, type Profile } from './profile';
 import { weakItems, weightsFor } from './stats';
 import { Avatar } from './ui/Avatar';
+import { Backdrop } from './ui/Backdrop';
 import { Cutin, Game } from './ui/Game';
 import { Online } from './ui/Online';
 
@@ -110,8 +111,14 @@ export function App() {
 
   return (
     <main className="home">
+      <Backdrop />
       <h1 className="logo">
-        Majicpie<small>受験麻雀</small>
+        Majicpie
+        <span className="sign">
+          {[...'受験麻雀'].map((ch) => (
+            <i key={ch}>{ch}</i>
+          ))}
+        </span>
       </h1>
       <section className="me">
         <div className={`artBox ${profile.art ? '' : 'empty'}`} onClick={pickFocus}>

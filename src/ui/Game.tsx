@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Backdrop } from './Backdrop';
 import { cpuAction, timeoutAction } from '../engine/ai';
 import { canTsumo, pendingPlayer, playerDistance } from '../engine/game';
 import { waits } from '../engine/hand';
@@ -41,6 +42,38 @@ type Families = GameState['ctx']['families'];
 const POSITIONS = ['bottom', 'right', 'top', 'left'] as const;
 const PURPOSE = { draw: 'ツモ', pon: 'ポン', ron: 'ロン' } as const;
 const CUTIN_MS = 3000;
+/** 席の色（東から順に） */
+const SEAT_COLORS = ['#f08a2e', '#2ea69a', '#7d63b8', '#f2c230'];
+
+/** 牌の上に彫る組の印。筒子の丸・索子の竹・菱の 3 種を、麻雀牌の 3 色（赤・緑・紺）と 1〜3 個の数で描き分ける。 */
+const INKS = ['#c5402d', '#1e7a52', '#28407c'];
+function Emblem({ fam }: { fam: number }) {
+  const shape = fam % 3;
+  const ink = INKS[Math.floor(fam / 3) % 3];
+  const n = (Math.floor(fam / 9) % 3) + 1;
+  return (
+    <svg className="emblem" viewBox={`0 0 ${n * 14} 14`} aria-hidden>
+      {Array.from({ length: n }, (_, i) => {
+        const cx = i * 14 + 7;
+        if (shape === 0)
+          return (
+            <g key={i}>
+              <circle cx={cx} cy={7} r={5} fill="none" stroke={ink} strokeWidth={2.2} />
+              <circle cx={cx} cy={7} r={1.7} fill={ink} />
+            </g>
+          );
+        if (shape === 1)
+          return (
+            <g key={i}>
+              <rect x={cx - 2.7} y={0.8} width={5.4} height={12.4} rx={2.3} fill={ink} />
+              <rect x={cx - 2.7} y={6.2} width={5.4} height={1.6} fill="#f8f2e2" />
+            </g>
+          );
+        return <rect key={i} x={cx - 4.1} y={2.9} width={8.2} height={8.2} rx={1.5} fill={ink} transform={`rotate(45 ${cx} 7)`} />;
+      })}
+    </svg>
+  );
+}
 
 function TileView({
   tile,
@@ -59,11 +92,11 @@ function TileView({
   marked?: boolean;
   onClick?: () => void;
 }) {
-  const hue = Math.round((tile.fam * 360) / families.length);
   const len = tile.def.face.length;
-  const cls = ['tile', small && 'small', showGroup && 'grouped', selected && 'selected', marked && 'marked', len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
+  const cls = ['tile', small && 'small', selected && 'selected', marked && 'marked', /^[\x20-\x7e]+$/.test(tile.def.face) ? (len > 11 ? 'xlong' : len > 9 ? 'long' : len > 7 ? 'mid' : '') : len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
   return (
-    <button className={cls} style={{ '--g': `hsl(${hue} 85% 55%)` } as CSSProperties} onClick={onClick} disabled={!onClick}>
+    <button className={cls} onClick={onClick} disabled={!onClick}>
+      {showGroup && <Emblem fam={tile.fam} />}
       <span className="face">{tile.def.face}</span>
       {showGroup && !small && <span className="group">{families[tile.fam].label}</span>}
     </button>
@@ -87,11 +120,9 @@ function describe(e: GameEvent, names: string[]): string | null {
 
 /** 和了のカットイン。一枚絵が斜めの帯で画面を横切る。絵が無い人は、色面とアイコンで代わりにする。 */
 export function Cutin({ result, name, art, avatar, cpu, onDone }: { result: RoundResult; name: string; art?: string | null; avatar?: string | null; cpu: boolean; onDone: () => void }) {
-  let hue = 0;
-  for (const ch of name) hue = (hue * 31 + ch.codePointAt(0)!) % 360;
   const call = result.type === 'tsumo' ? 'ツモ' : 'ロン';
   return (
-    <div className={`cutin ${result.type}`} style={{ '--h': hue } as CSSProperties} onClick={onDone}>
+    <div className={`cutin ${result.type}`} onClick={onDone}>
       <div className="lines" />
       <div className="band">
       <div className="strip">
@@ -132,6 +163,8 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const [notice, setNotice] = useState('');
   const [callout, setCallout] = useState<{ p: number; text: string; bad: boolean; key: number } | null>(null);
   const [missed, setMissed] = useState<TileDef[]>([]);
+  /** 河や副露の牌を押すと、省略された文字を全部見せる */
+  const [peek, setPeek] = useState<number | null>(null);
 
   const names = cfg.players.map((p) => p.name);
   const { tiles, families } = game.ctx;
@@ -139,6 +172,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const pending = pendingPlayer(game);
   const apply = (a: Action) => {
     setSelected(null);
+    setPeek(null);
     applyAction(a);
   };
   const prevPhase = useRef(game.phase);
@@ -243,7 +277,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       <div className="melds">
         {game.players[i].melds.map((m, k) => (
           <span key={k} className="meld">
-            {m.map((t) => view(t, { small: true }))}
+            {m.map((t) => view(t, { small: true, onClick: () => setPeek(t) }))}
           </span>
         ))}
       </div>
@@ -264,7 +298,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       </span>
     );
   const seat = (i: number, pos: string) => (
-    <div className={`seat ${pos} ${pending === i ? 'active' : ''}`}>
+    <div className={`seat ${pos} ${pending === i ? 'active' : ''}`} style={{ '--pc': SEAT_COLORS[i] } as CSSProperties}>
       <div className="portrait">
         <Avatar src={avatars?.[i]} name={names[i]} cpu={cfg.players[i].isCpu} />
         {bubble(i)}
@@ -281,7 +315,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const river = (i: number, pos: string, max: number) => (
     <div className={`river ${pos}`}>
       {(pos === 'left' || pos === 'right') && melds(i)}
-      {game.players[i].discards.slice(-max).map((t) => view(t, { small: true, marked: game.lastDiscard?.tile === t && game.phase === 'claim' }))}
+      {game.players[i].discards.slice(-max).map((t) => view(t, { small: true, onClick: () => setPeek(t), marked: game.lastDiscard?.tile === t && game.phase === 'claim' }))}
     </div>
   );
   const review = missed.length > 0 && (
@@ -300,6 +334,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
 
   return (
     <div className={`table deck-${deck.id}`}>
+      <Backdrop />
       <button className="quit" onClick={onExit}>
         ← やめる
       </button>
@@ -308,29 +343,31 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       {seat(at(1), 'right')}
 
       <div className="felt">
-        {river(at(2), 'top', 8)}
-        {river(at(3), 'left', 6)}
+        {river(at(2), 'top', 12)}
+        {river(at(3), 'left', 9)}
         <div className="console">
           {pending !== null && <i className={`turn ${POSITIONS[(pending - ME + 4) % 4]}`} />}
-          <span className="round">
-            第<b>{game.round + 1}</b>局<small> / {cfg.rounds}</small>
-          </span>
-          <span className="wall">
-            <i />
-            {game.wall.length}
-          </span>
-          <span className="sub">
-            {title && `${title}・`}
-            {deck.name}
-          </span>
+          <div className="dial">
+            <b>{game.wall.length}</b>
+            <small>残り</small>
+          </div>
+          <div className="label">
+            <span className="round">
+              第 {game.round + 1} 局<small> / {cfg.rounds}</small>
+            </span>
+            <span className="sub">
+              {title && `${title}・`}
+              {deck.name}
+            </span>
+          </div>
           <span className="notice">{notice}</span>
         </div>
-        {river(at(1), 'right', 6)}
-        {river(ME, 'bottom', 8)}
+        {river(at(1), 'right', 9)}
+        {river(ME, 'bottom', 12)}
       </div>
 
       <div className={`mine ${pending === ME ? 'active' : ''}`}>
-        <div className="seat me">
+        <div className="seat me" style={{ '--pc': SEAT_COLORS[ME] } as CSSProperties}>
           <div className="portrait">
             <Avatar src={avatars?.[ME]} name={names[ME]} />
             {bubble(ME)}
@@ -342,7 +379,9 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           <div className="bar">
             <div className="info">
               {tenpai && <span className="tenpai">聴牌{waitLabels.length > 0 && `　待ち ${waitLabels.join('・')}`}</span>}
-              {sel ? (
+              {peek !== null ? (
+                <span className="hint">{tiles[peek].def.face}</span>
+              ) : sel ? (
                 <>
                   <b>{sel.def.face}</b>
                   <span>{sel.def.answer}</span>
@@ -388,7 +427,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       </div>
 
       <div className="rotate">
-        <b>⟳</b>画面を横向きにしてください
+        画面を横向きにしてください
       </div>
 
       {cutin && (
