@@ -580,3 +580,9 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
 /* 札（問題・結果）が出ている間は、教科書と設定のボタンを札の下にする */
 .bookBtn, .gearBtn { z-index: 20; }
 @media (max-height: 500px) { .result h2 { padding-left: 84px; } }
+
+/* ログイン: 単語道場と同じアカウントの案内、合言葉の表示切替 */
+.dojoNote { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--paper2); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.passRow { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+.passRow input { margin-bottom: 0 !important; flex: 1; min-width: 0; }
+.passRow .passToggle { flex: none; padding: 0 14px; white-space: nowrap; }

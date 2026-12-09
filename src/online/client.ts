@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import type { Profile } from '../profile';
-import { authErrorMessage, nameToEmail } from './account';
+import { authErrorMessage, isTaken, MSG_TAKEN, nameToEmail } from './account';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './config';
 
 let client: SupabaseClient | null = null;
@@ -31,6 +31,12 @@ export async function signUp(name: string, passphrase: string): Promise<Account>
   const res = await getClient()
     .auth.signUp({ email: await nameToEmail(name), password: passphrase, options: { data: { name: name.trim() } } })
     .catch((e: unknown) => ({ data: { user: null, session: null }, error: e }));
+  // 登録済みの名前（単語道場で作ったものを含む）なら、同じ合言葉でそのままログインする
+  if (res.error && isTaken(res.error)) {
+    return signIn(name, passphrase).catch(() => {
+      throw new Error(MSG_TAKEN);
+    });
+  }
   if (res.error) throw new Error(authErrorMessage(res.error));
   if (!res.data.session || !res.data.user) throw new Error('登録できませんでした（サーバー側でメール確認が有効になっている）');
   return toAccount(res.data.user);

@@ -29,13 +29,22 @@ export function passphraseProblem(pass: string): string | null {
   return null;
 }
 
+export const MSG_BAD_LOGIN = '名前か合言葉が違う。単語道場（Kioxia）と同じ名前・同じ合言葉で入れる。合言葉は「表示」を押して打ち間違いを確かめる';
+export const MSG_TAKEN = 'その名前は登録済み（単語道場で作った名前もここで使える）で、合言葉が違う。単語道場と同じ合言葉を入れて「ログイン」';
+
+/** すでに登録済みの名前で登録しようとした */
+export function isTaken(e: unknown): boolean {
+  const err = e as { message?: string; code?: string } | null;
+  return err?.code === 'user_already_exists' || /already registered|already exists/i.test(err?.message ?? '');
+}
+
 /** Supabase Auth のエラーを利用者向けの日本語にする */
 export function authErrorMessage(e: unknown): string {
   const err = e as { message?: string; code?: string; name?: string; status?: number } | null;
   const msg = err?.message ?? String(e);
   const code = err?.code ?? '';
-  if (code === 'user_already_exists' || /already registered|already exists/i.test(msg)) return 'その名前は使われています。合言葉が合っていれば「ログイン」で入れます';
-  if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return '名前か合言葉が違います';
+  if (isTaken(e)) return MSG_TAKEN;
+  if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return MSG_BAD_LOGIN;
   if (err?.name === 'AuthRetryableFetchError' || /failed to fetch|networkerror|load failed/i.test(msg) || err?.status === 0) return '通信できませんでした';
   return `うまくいきませんでした（${msg}）`;
 }

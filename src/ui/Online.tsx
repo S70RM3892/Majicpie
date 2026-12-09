@@ -87,6 +87,7 @@ export function AuthForm({ onDone }: { onDone: (a: Account) => void }) {
   const [pass, setPass] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
   const enter = (fn: typeof signIn) => {
     const problem = nameProblem(name) ?? passphraseProblem(pass);
     if (problem) return setError(problem);
@@ -99,9 +100,37 @@ export function AuthForm({ onDone }: { onDone: (a: Account) => void }) {
   };
   return (
     <section>
-      <h2>名前と合言葉（Kioxia のアカウントがあれば、同じもので入れる）</h2>
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="名前（16 文字まで）" autoComplete="username" />
-      <input value={pass} onChange={(e) => setPass(e.target.value)} placeholder="合言葉（6 文字以上）" type="password" autoComplete="current-password" />
+      <h2>名前と合言葉</h2>
+      <p className="dojoNote">
+        <b>単語道場（Kioxia）のアカウントがそのまま使える。</b>同じ名前・同じ合言葉を入れて「ログイン」。持っていなければ「新しく登録」。
+      </p>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="名前（16 文字まで）"
+        name="username"
+        autoComplete="username"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+      />
+      <div className="passRow">
+        <input
+          value={pass}
+          onChange={(e) => setPass(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && enter(signIn)}
+          placeholder="合言葉（6 文字以上）"
+          type={show ? 'text' : 'password'}
+          name="password"
+          autoComplete="current-password"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        <button type="button" className="passToggle" aria-pressed={show} onClick={() => setShow((v) => !v)}>
+          {show ? '隠す' : '表示'}
+        </button>
+      </div>
       <p className="error">{error}</p>
       <div className="row">
         <button disabled={busy} onClick={() => enter(signIn)}>
