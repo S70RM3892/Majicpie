@@ -5,17 +5,22 @@ import type { Action, CpuStyle, GameState } from './types';
 import { evaluate, hasRealYaku } from './yaku';
 
 /**
- * ロマン型の調整（面子の数ごと）。面子が少ないと手が早くそろうので見逃しを増やし、
- * 面子が多いと手が遠いので見逃しを減らす。
- * cheap: これ未満の和了は見逃すことがある / skip: 山が半分以上あるときに見逃す確率 /
- * lateSkip: 山が半分を切ってから見逃す確率 / ink: 一色を狙い始める、一番多い色の割合 / inkW: 狙いの色の牌を残す強さ / pon: 鳴く確率の倍率 /
- * attrs: 狙う性質（色=一色、形=同紋、種類=品詞一色）。手の中で一番そろっているものを狙う
+ * ロマン型の調整（面子の数ごと）。狙い（一色・同紋・品詞一色のうち手の中で一番そろっているもの）に
+ * 寄せるかどうかと、安い和了の見逃し。面子 2 つの手は一色・同紋に倍率が無いので鳴かずにリーチで稼ぎ、
+ * 面子 3〜4 つの手は狙いの牌を鳴いて倍率の役を作る。
+ * - commit: 狙いに寄せ始める、手牌と副露のうち狙いに合う牌の割合
+ * - gap: 狙いの牌だけの手が普通の手より何枚まで遠ければ寄せるか（遠すぎる狙いは追わない）
+ * - pon: 鳴く確率（狙いを決めていないとき・狙いの牌のとき。狙いを決めたら狙い以外は鳴かない）
+ * - cheap / skip / lateSkip: cheap 点未満の和了を、山が半分以上あるとき skip、切ってから lateSkip の確率で見逃す
  */
-export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number; ponOff: number; lam: number; late: boolean; gap: number; attrs: Attr[] }> = {
-  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, gap: 99, attrs: ['ink'] },
-  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, gap: 99, attrs: ['ink'] },
-  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, gap: 99, attrs: ['ink'] },
+export const ROMAN_BY_MELDS: Record<number, { commit: number; gap: number; pon: number; cheap: number; skip: number; lateSkip: number }> = {
+  2: { commit: 0.5, gap: 2, pon: 0, cheap: 9000, skip: 0.9, lateSkip: 0.2 },
+  3: { commit: 0.55, gap: 2, pon: 1, cheap: 0, skip: 0, lateSkip: 0 },
+  4: { commit: 0.55, gap: 2, pon: 1, cheap: 5000, skip: 0.5, lateSkip: 0.3 },
 };
+/** 狙いの牌だけの手の遠さの重み（1 より大きいと、普通の遠さが同じなら狙いを優先し、狙いが 1 枚近づくなら普通の 1 枚を譲る） */
+const ROMAN_FOCUS = 1.5;
+const ROMAN_ATTRS: Attr[] = ['ink', 'shape', 'kind'];
 
 function roman(s: GameState): (typeof ROMAN_BY_MELDS)[number] {
   return ROMAN_BY_MELDS[s.cfg.melds] ?? ROMAN_BY_MELDS[3];
@@ -34,7 +39,8 @@ function early(s: GameState): boolean {
   return s.wall.length > s.players.length * turnLimit(s.cfg.melds) * 0.5;
 }
 
-export type Attr = 'ink' | 'shape' | 'kind' | 'mark';
+/** 狙う性質: 刻印の色（一色）・形（同紋）・牌の種類（品詞一色） */
+export type Attr = 'ink' | 'shape' | 'kind';
 
 interface Target {
   /** この牌が狙いの性質を持つか */
@@ -44,7 +50,7 @@ interface Target {
 }
 
 const attrOf = (s: GameState, tile: number, attr: Attr): string | number =>
-  attr === 'kind' ? s.ctx.tiles[tile].def.kind : attr === 'mark' ? s.ctx.tiles[tile].fam % 9 : emblemOf(s.ctx.tiles[tile].fam)[attr];
+  attr === 'kind' ? s.ctx.tiles[tile].def.kind : emblemOf(s.ctx.tiles[tile].fam)[attr];
 
 /** 手牌と副露で一番多い性質（既定は刻印の色） */
 function target(s: GameState, player: number, attr: Attr = 'ink'): Target {
@@ -67,7 +73,7 @@ function kindUsable(s: GameState, kind: string): boolean {
 /** ロマン型の狙い: 候補の性質のうち、手の中で一番そろっているもの */
 function romanTarget(s: GameState, player: number): Target {
   let best: Target | null = null;
-  for (const attr of roman(s).attrs) {
+  for (const attr of ROMAN_ATTRS) {
     const t = target(s, player, attr);
     if (attr === 'kind') {
       const p = s.players[player];
@@ -101,17 +107,18 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
     const pairs = p.hand.filter((t) => counts.get(tiles[t].fam) === 2);
     if (pairs.length > 0) return pick(pairs, random);
   }
-  if (style === 'zako' || (style === 'roman' && !early(s) && !roman(s).late)) return pick(bestDiscards(s, player), random);
+  if (style === 'zako') return pick(bestDiscards(s, player), random);
   const faces = new Map<string, number>();
   for (const t of p.hand) faces.set(tiles[t].def.face, (faces.get(tiles[t].def.face) ?? 0) + 1);
   const { match, share } = style === 'roman' ? romanTarget(s, player) : target(s, player);
-  // ロマン: 狙いの色（一色）の牌を残す。色がそろっていないうちは弱めに寄せる
-  const inkWeight = style === 'roman' ? (share >= roman(s).ink ? roman(s).inkW : 0.05) : 0.05;
+  const inkWeight = 0.05;
   const doraWeight = style === 'roman' ? 0.5 : 0.1;
-  // ロマン: 狙いの性質の牌だけで和了形まであと何枚か、も重みをつけて見る
-  let lam = style === 'roman' && share >= roman(s).ink ? roman(s).lam : 0;
-  // 狙いの手が普通の手より gap 枚以上遠ければ、狙わない
-  if (lam > 0 && handDistance(p.hand.filter(match), tiles, need) - handDistance(p.hand, tiles, need) > roman(s).gap) lam = 0;
+  // ロマン: 狙いの牌だけで和了形まであと何枚か、も重みをつけて見る（狙いが遠すぎれば追わない）
+  const r = roman(s);
+  const focus =
+    style === 'roman' && share >= r.commit && handDistance(p.hand.filter(match), tiles, need) - handDistance(p.hand, tiles, need) <= r.gap
+      ? ROMAN_FOCUS
+      : 0;
   let best = Infinity;
   let out: number[] = [];
   for (const t of p.hand) {
@@ -124,9 +131,9 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
     // ガチ: しばりで役が無い聴牌（ツモ以外で和了れない）を避ける
     if (style === 'gachi' && v === 1 && s.cfg.shibari !== false && !isCoop(s) && !ronHasYaku(s, player, p.hand.filter((x) => x !== t))) v += 0.5;
     if (match(t)) v += inkWeight;
-    if (lam > 0)
+    if (focus > 0)
       v +=
-        lam *
+        focus *
         handDistance(
           p.hand.filter((x) => x !== t && match(x)),
           tiles,
@@ -152,7 +159,7 @@ function skipsCheapWin(s: GameState, player: number, tile: number, type: 'tsumo'
   if (styleOf(s, player) !== 'roman') return false;
   const r = roman(s);
   const prob = early(s) ? r.skip : r.lateSkip;
-  if (prob <= 0) return false;
+  if (prob <= 0 || r.cheap <= 0) return false;
   return winPreview(s, player, tile, type).total < r.cheap && random() < prob;
 }
 
@@ -179,9 +186,8 @@ function wantsPon(s: GameState, player: number, style: CpuStyle, random: () => n
   if (style === 'roman') {
     const t = romanTarget(s, player);
     const r = roman(s);
-    if (t.share < r.ink) return after < before && random() < 0.4 * r.pon;
-    if (!t.match(tile)) return after < before && random() < 0.4 * r.ponOff;
-    return after < before && random() < 0.7 * r.pon;
+    if (t.share >= r.commit && !t.match(tile)) return false;
+    return after < before && random() < r.pon;
   }
   // ガチ: 門前で聴牌が近いならリーチを狙って鳴かない
   if (p.melds.length === 0 && before <= 2) return false;

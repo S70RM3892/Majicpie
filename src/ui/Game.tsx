@@ -505,7 +505,8 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   );
 
   return (
-    <div className={`table deck-${deck.id}`}>
+    <div className={`table deck-${deck.id}${spectate ? ' spectating' : ''}`}>
+      {spectate && <div className="watchTag">観戦中</div>}
       <Backdrop />
       <button className="quit" onClick={onExit}>
         ← やめる

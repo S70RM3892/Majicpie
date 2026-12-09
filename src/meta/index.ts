@@ -86,7 +86,16 @@ export function useMeta(): MetaState {
 
 /** 出来事に応じて経験値・記録・実績を与える。スタンプは stage / dojo だけ（箱は openChest）。演出（fx）もこの中で出す。 */
 export function reward(ev: RewardEvent): RewardResult {
-  return giveReward(ev);
+  const res = giveReward(ev);
+  rewardListeners.forEach((f) => f(ev, res));
+  return res;
+}
+
+const rewardListeners = new Set<(ev: RewardEvent, res: RewardResult) => void>();
+/** ごほうびが出るたびに呼ぶ関数を足す（週間リーグの集計に使う）。返り値で外す */
+export function onReward(f: (ev: RewardEvent, res: RewardResult) => void): () => void {
+  rewardListeners.add(f);
+  return () => rewardListeners.delete(f);
 }
 
 /** 装備中のスキンを画面に反映する（CSS 変数を :root に書く）。起動時と装備の変更時に呼ぶ。 */

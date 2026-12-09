@@ -597,3 +597,7 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
 .dojoCard small { opacity: 0.8; }
 .sleepStop h2 { font-size: 26px; }
 .sleepStop p { line-height: 1.7; }
+
+/* 観戦: 手牌は見せず、操作も出さない */
+.spectating .hand, .spectating .actions { visibility: hidden; }
+.watchTag { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; padding: 6px 18px; border-radius: 999px; background: var(--paper); color: var(--ink); font-weight: 800; box-shadow: 0 4px 0 var(--edge); }

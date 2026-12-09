@@ -12,7 +12,7 @@ describe.skipIf(!GAMES)('性格の釣り合い（gachi/roman/zako/gachi）', () 
   for (const [k, v] of Object.entries(over)) Object.assign(ROMAN_BY_MELDS[Number(k)], v);
   const only = env.SIM_N ? env.SIM_N.split(',').map(Number) : [2, 3, 4];
   it.each(only)('面子 %i', (melds) => {
-    const st = simulate(decks.english, { melds, styles: ['gachi', 'roman', 'zako', 'gachi'], games: Math.ceil(GAMES / 4), seed: 11 + melds });
+    const st = simulate(decks.english, { melds, styles: ['gachi', 'roman', 'zako', 'gachi'], games: Math.ceil(GAMES / 4), seed: Number(env.SIM_SEED ?? 11) + melds });
     const g = st.styles.gachi;
     const r = st.styles.roman;
     const rate = (o: typeof g): number => o.wins / o.seatRounds;

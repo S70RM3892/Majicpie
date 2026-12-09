@@ -5,12 +5,14 @@ import type { Deck, GameConfig } from './engine/types';
 import { artToAvatar, fileToArt, loadProfile, saveProfile, type Profile } from './profile';
 import { YAKU } from './engine/yaku';
 import { FxLayer } from './fx';
-import { applySkins, CoinBar, Gacha, Locker, MetaToasts, Records, reward, setProgressSource } from './meta';
+import { applySkins, CoinBar, Gacha, Locker, MetaToasts, Records, reward, setProgressSource, exportMeta, importMeta, onReward } from './meta';
+import { syncSave } from './online/cloud';
+import { addWeekly, flushWeekly } from './online/weekly';
 import { clearDojo, DOJO_URL, dojoWeights, syncDojo, useDojo } from './dojo';
 import { countGame, gamesToday, playBlock } from './sleep';
 import { cpuStyleOf } from './online/rooms';
 import { usePrefs } from './settings';
-import { Drill, dueCount, progress, todayMisses } from './study';
+import { Drill, dueCount, exportStudy, importStudy, progress, todayMisses } from './study';
 import { PrefsPanel } from './ui/PrefsPanel';
 import { Ranking } from './ui/Ranking';
 import { weakFaces, weakItems, weightsFor } from './stats';
@@ -74,9 +76,16 @@ export function App() {
   useEffect(() => {
     // スキンの解放条件は、覚え具合の集計から決まる
     setProgressSource(progress);
+    // 週間リーグ: 段階上げ・復習・スタンプ・対局をためておき、ログイン中にまとめて送る
+    const off = onReward((ev, res) => {
+      if (ev.t === 'stage') addWeekly({ stage_ups: 1, reviews: 0, stamps: res.stamps ?? 0, games: 0, wins: 0 });
+      else if (ev.t === 'review') addWeekly({ stage_ups: 0, reviews: 1, stamps: res.stamps ?? 0, games: 0, wins: 0 });
+      else if (ev.t === 'game') addWeekly({ stage_ups: 0, reviews: 0, stamps: 0, games: 1, wins: ev.rank === 1 ? 1 : 0 });
+    });
     applySkins();
     // 毎日の最初の起動でログインのごほうび（同じ日の 2 回目以降は何も起きない）
     reward({ t: 'daily' });
+    return () => void off();
   }, []);
   return (
     <>
@@ -86,6 +95,9 @@ export function App() {
     </>
   );
 }
+
+const SAVE_FNS = { exportMeta, importMeta, exportStudy, importStudy };
+let lastSync = 0;
 
 type Page = 'home' | 'book' | 'drill' | 'missDrill' | 'gacha' | 'locker' | 'records' | 'rank';
 
@@ -142,6 +154,20 @@ function Screens() {
       if (d && d.uid === account.id) reward({ t: 'dojo', reviewCorrect: d.reviewCorrect, firm: d.firm });
     });
   }, [account?.id, page]);
+  // 端末間の保存: ログイン中は、ホームに戻るたびに（2 分に 1 回まで）サーバーと合わせる
+  const [saveNote, setSaveNote] = useState('');
+  useEffect(() => {
+    if (!account || page !== 'home' || playing > 0 || online) return;
+    if (Date.now() - lastSync < 120_000) return;
+    lastSync = Date.now();
+    syncSave(account.id, SAVE_FNS)
+      .then(() => {
+        applySkins();
+        setSaveNote('学習記録とスキンを保存した');
+      })
+      .catch(() => setSaveNote('保存できなかった（通信を確かめる）'));
+    flushWeekly(account.id, profile.name.trim() || account.name).catch(() => undefined);
+  }, [account?.id, page, playing, online]);
   /** 夜と 1 日の上限で、新しい対局を止める */
   const [block, setBlock] = useState<ReturnType<typeof playBlock>>(null);
   const tryPlay = (go: () => void) => {
@@ -202,7 +228,7 @@ function Screens() {
   if (page === 'locker') return <Locker onExit={home} />;
   if (page === 'records') return <Records onExit={home} />;
   if (page === 'rank') return <Ranking onExit={home} onLogin={home} />;
-  if (online) return <Online config={roomConfig} showGroups={settings.showGroups} account={account} onAccount={setAccount} onExit={() => setOnline(false)} />;
+  if (online) return <Online config={roomConfig} showGroups={settings.showGroups} account={account} onAccount={setAccount} save={SAVE_FNS} onExit={() => setOnline(false)} />;
   if (playing > 0) {
     const cfg: GameConfig = {
       melds: settings.melds,
@@ -238,6 +264,7 @@ function Screens() {
         <p className="account">
           <b>{account.name}</b> でログイン中
           <button onClick={() => signOut().then(() => setAccount(null))}>ログアウト</button>
+          {saveNote && <small className="saveNote">{saveNote}</small>}
         </p>
       )}
       {account && (
