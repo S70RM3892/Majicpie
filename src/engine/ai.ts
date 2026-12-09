@@ -1,0 +1,38 @@
+import { bestDiscards, canTsumo, pendingPlayer, playerDistance } from './game';
+import { handDistance } from './hand';
+import type { Action, GameState } from './types';
+
+/** 操作待ちの CPU の次の一手。random は 0〜1 の乱数。 */
+export function cpuAction(s: GameState, random: () => number = Math.random): Action {
+  const player = pendingPlayer(s)!;
+  const p = s.players[player];
+  if (s.phase === 'quiz') {
+    const q = s.quiz!;
+    if (random() < s.cfg.players[player].skill) return { type: 'answer', player, choice: q.correct };
+    const wrong = q.choices.map((_, i) => i).filter((i) => i !== q.correct);
+    return { type: 'answer', player, choice: wrong[Math.floor(random() * wrong.length)] };
+  }
+  if (s.phase === 'claim') {
+    if (s.claims[0].type === 'ron') return { type: 'claim', player };
+    // ポンは、鳴いて 1 枚捨てたあとに和了へ近づくときだけ
+    const tile = s.lastDiscard!.tile;
+    const fam = s.ctx.tiles[tile].fam;
+    const need = s.cfg.melds - p.melds.length;
+    const mine = p.hand.filter((t) => s.ctx.tiles[t].fam === fam).slice(0, 2);
+    const rest = p.hand.filter((t) => !mine.includes(t));
+    let after = Infinity;
+    for (const t of rest)
+      after = Math.min(
+        after,
+        handDistance(
+          rest.filter((x) => x !== t),
+          s.ctx.tiles,
+          need - 1,
+        ),
+      );
+    return after < playerDistance(s, player) && random() < 0.8 ? { type: 'claim', player } : { type: 'pass', player };
+  }
+  if (canTsumo(s, player)) return { type: 'tsumo', player };
+  const best = bestDiscards(s, player);
+  return { type: 'discard', player, tile: best[Math.floor(random() * best.length)] };
+}
