@@ -1,4 +1,4 @@
-import { bestDiscards, canTsumo, pendingPlayer, playerDistance } from './game';
+import { bestDiscards, canTsumo, pendingPlayer, playerDistance, riichiDiscards } from './game';
 import { handDistance } from './hand';
 import type { Action, GameState } from './types';
 
@@ -33,6 +33,9 @@ export function cpuAction(s: GameState, random: () => number = Math.random): Act
     return after < playerDistance(s, player) && random() < 0.8 ? { type: 'claim', player } : { type: 'pass', player };
   }
   if (canTsumo(s, player)) return { type: 'tsumo', player };
+  if (p.riichi != null) return { type: 'discard', player, tile: s.drawn! };
+  const reach = riichiDiscards(s, player);
+  if (reach.length > 0 && random() < 0.9) return { type: 'discard', player, tile: reach[Math.floor(random() * reach.length)], riichi: true };
   const best = bestDiscards(s, player);
   return { type: 'discard', player, tile: best[Math.floor(random() * best.length)] };
 }

@@ -126,8 +126,7 @@ label.file input { display: none; }
 @keyframes pop { 0% { transform: scale(0) rotate(-16deg); } 12% { transform: scale(1.2) rotate(-5deg); } 20%, 82% { transform: scale(1) rotate(-5deg); opacity: 1; } 100% { transform: scale(0.85) rotate(-5deg); opacity: 0; } }
 .melds { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .meld { display: inline-flex; gap: 2px; padding-bottom: 6px; }
-.melds .tile.small { width: 70px; }
-.river .melds { grid-column: 1 / -1; }
+.melds .tile.small:not(.mini) { width: 70px; }
 .river.left .melds { justify-content: flex-start; }
 .river.right .melds { justify-content: flex-end; }
 
@@ -139,15 +138,21 @@ label.file input { display: none; }
   border: 12px solid var(--paper); border-radius: 40px;
   background: linear-gradient(118deg, #37aaa0 0 32%, transparent 32%), linear-gradient(204deg, #2a958c 0 26%, transparent 26%), var(--felt);
   box-shadow: 0 10px 0 var(--edge), 0 17px 0 #0000002e, inset 0 5px 0 #00000022; }
-/* 河: 牌を同じ大きさで格子に並べる */
-.river { display: grid; gap: 7px 3px; align-content: center; justify-content: center; min-height: 34px; overflow: hidden; padding-bottom: 6px; }
-.river.top, .river.bottom { grid-template-columns: repeat(6, minmax(0, 112px)); }
-.river.left, .river.right { grid-template-columns: repeat(3, minmax(0, 96px)); }
+/* 河: 新しい牌は文字つきで格子に、古い牌は刻印だけの小さな牌に畳んで並べる */
+.river { display: flex; gap: 6px 10px; align-items: center; justify-content: center; min-width: 0; min-height: 34px; overflow: hidden; }
 .river.top { grid-area: rt; }
 .river.bottom { grid-area: rb; }
-.river.left { grid-area: rl; justify-content: start; }
-.river.right { grid-area: rr; justify-content: end; }
-.river > .tile:last-child { animation: drop 0.24s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.river.left { grid-area: rl; flex-direction: column; align-items: flex-start; }
+.river.right { grid-area: rr; flex-direction: column; align-items: flex-end; }
+.fulls { display: grid; gap: 7px 3px; padding-bottom: 6px; min-width: 0; }
+.river.top .fulls, .river.bottom .fulls { grid-template-columns: repeat(6, minmax(0, 96px)); flex: 0 1 auto; }
+.river.left .fulls, .river.right .fulls { grid-template-columns: repeat(3, minmax(0, 96px)); }
+.minis { display: flex; flex-wrap: wrap; gap: 7px 3px; padding-bottom: 5px; align-content: center; }
+.river.top .minis, .river.bottom .minis { flex: none; max-width: 262px; }
+.seat .melds { gap: 5px 8px; }
+.seat .meld { padding-bottom: 5px; }
+.river.right .minis { justify-content: flex-end; }
+.fulls > .tile:last-child { animation: drop 0.24s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes drop { from { transform: translateY(-14px) scale(1.2); } }
 /* 中央の計器 */
 .console { grid-area: c; align-self: center; position: relative; display: grid; grid-template-columns: auto auto; align-items: center; gap: 4px 12px; padding: 12px 16px; min-width: 190px; max-width: 250px; border-radius: 22px; color: #fff; background: var(--ink); box-shadow: 0 7px 0 #121829, 0 12px 0 #00000030; }
@@ -219,6 +224,11 @@ label.file input { display: none; }
 .tile.small:active:not(:disabled) { box-shadow: inset 0 2px 0 #fffdf6, 0 3px 0 var(--ivory2), 0 6px 0 var(--tileBack), 0 8px 0 #00000030; }
 .tile.small .emblem { height: 9px; }
 .tile.small .face { font-size: inherit; flex: 0 1 auto; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 畳んだ牌 */
+.tile.small.mini { width: 26px; height: 26px; padding: 0; justify-content: center; font-size: 11px; }
+.tile.small.mini .emblem { height: 7px; max-width: 22px; }
+/* リーチの宣言牌 */
+.tile.small.reach { background: #ffd9c9; outline: 3px solid var(--coral); }
 .tile.marked { outline: 4px solid var(--yellow); animation: hop 0.4s ease-in-out infinite alternate; }
 
 /* ── 和了のカットイン ────────────────── */
@@ -333,11 +343,17 @@ label.file input { display: none; }
   .seat.active .portrait::before, .mine.active .portrait::before { top: -10px; border-width: 6px; border-top-width: 8px; margin-left: -6px; }
   .callout { font-size: 15px; top: -8px; }
   .felt { padding: 5px 8px; border-width: 7px; border-radius: 26px; gap: 3px; margin: 2px 6px 10px; box-shadow: 0 6px 0 var(--edge), 0 10px 0 #0000002e, inset 0 4px 0 #00000022; }
-  .river { gap: 6px 3px; min-height: 26px; padding-bottom: 5px; }
-  .river.top > .tile:nth-last-child(n + 7), .river.bottom > .tile:nth-last-child(n + 7) { display: none; }
-  .river.left > .tile:nth-last-child(n + 7), .river.right > .tile:nth-last-child(n + 7) { display: none; }
-  .river.left, .river.right { grid-template-columns: repeat(3, minmax(0, 66px)); }
-  .river.top, .river.bottom { grid-template-columns: repeat(6, minmax(0, 76px)); }
+  .river { gap: 3px 6px; min-height: 26px; }
+  .fulls { gap: 5px 3px; padding-bottom: 5px; }
+  .river.left .fulls, .river.right .fulls { grid-template-columns: repeat(3, minmax(0, 64px)); }
+  .river.top .fulls, .river.bottom .fulls { grid-template-columns: repeat(4, minmax(0, 74px)); flex: 0 1 300px; }
+  .minis { gap: 5px 2px; padding-bottom: 4px; }
+  .river.top .minis, .river.bottom .minis { max-width: none; flex-wrap: nowrap; }
+  .seat .melds { gap: 3px 5px; }
+  .tile.small.mini { width: 16px; height: 17px; font-size: 8px; border-radius: 4px; }
+  .tile.small.mini .emblem { height: 5px; max-width: 14px; }
+  .stick { width: 34px; height: 6px; }
+  .bookBtn { left: 8px; top: 36px; }
   .console { padding: 6px 10px; min-width: 150px; gap: 1px 8px; border-radius: 14px; box-shadow: 0 4px 0 #121829; }
   .dial { width: 42px; height: 42px; border-width: 4px; }
   .dial b { font-size: 16px; }
@@ -363,7 +379,7 @@ label.file input { display: none; }
   .hand { gap: 3px; padding-bottom: 12px; }
   .hand > .tile, .drawn > .tile { max-width: 60px; }
   .drawn { margin-left: 8px; max-width: 60px; }
-  .hand .meld .tile.small, .melds .tile.small { width: 60px; }
+  .hand .meld .tile.small, .melds .tile.small:not(.mini) { width: 60px; }
   .modal { padding: 10px 16px 14px; max-height: 94dvh; border-radius: 18px; box-shadow: 0 6px 0 var(--edge); }
   .quiz { max-width: 780px; display: grid; grid-template-columns: minmax(150px, 0.7fr) 1.6fr; gap: 6px 18px; align-items: center; }
   .quiz .ask { grid-column: 1 / -1; font-size: 12px; }
@@ -439,3 +455,19 @@ label.file input { display: none; }
   .showdown .cap { font-size: 9.5px; }
   .showdown .go { font-size: 13px; padding: 1px 18px; box-shadow: 0 4px 0 var(--orange2); }
 }
+
+/* ── リーチ ───────────────────────── */
+/* リーチ棒: 白い棒に赤い点 */
+.stick { display: block; flex: none; width: 46px; height: 8px; margin: 3px auto 1px; border-radius: 4px; background: radial-gradient(circle, var(--coral) 0 2.5px, transparent 3px), #fff; box-shadow: 0 2px 0 var(--edge); }
+.console .pot { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; color: var(--yellow); }
+.console .pot .stick { margin: 0; width: 30px; height: 6px; box-shadow: none; }
+.go.reachBtn { background: var(--purple); box-shadow: 0 6px 0 #5a4491; }
+.go.reachBtn:active:not(:disabled) { box-shadow: 0 1px 0 #5a4491; }
+@media (max-height: 500px) { .go.reachBtn { box-shadow: 0 4px 0 #5a4491; } }
+.info .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── 対局中の教科書 ─────────────────── */
+.bookBtn { left: 96px; background: var(--purple); color: #fff; }
+.bookLayer { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: #4f62b8; }
+.bookLayer .home { position: relative; z-index: 1; }
+.bookLayer .quit { z-index: 61; }

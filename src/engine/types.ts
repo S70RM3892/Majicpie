@@ -55,6 +55,10 @@ export interface Player {
   /** この局のクイズの誤答数・自分の手番の数 */
   misses: number;
   turns: number;
+  /** リーチを宣言した時の turns。していなければ null */
+  riichi: number | null;
+  /** リーチを宣言して捨てた牌 */
+  riichiTile: number | null;
 }
 
 export type QuizPurpose = 'draw' | 'pon' | 'ron';
@@ -88,6 +92,7 @@ export type GameEvent =
   | { t: 'miss'; p: number; tile: number; purpose: QuizPurpose }
   | { t: 'discard'; p: number; tile: number }
   | { t: 'pon'; p: number; tile: number }
+  | { t: 'riichi'; p: number }
   | { t: 'win'; p: number; type: 'tsumo' | 'ron' }
   | { t: 'exhausted' };
 
@@ -116,13 +121,15 @@ export interface GameState {
   /** 捨て牌に対する鳴き・ロンの確認待ち。先頭から順に尋ねる */
   claims: { player: number; type: 'ron' | 'pon' }[];
   result: RoundResult | null;
+  /** 場に出ているリーチ棒の点（供託）。次に和了った人が取る */
+  pot: number;
   events: GameEvent[];
 }
 
 export type Action =
   | { type: 'answer'; player: number; choice: number }
   | { type: 'tsumo'; player: number }
-  | { type: 'discard'; player: number; tile: number }
+  | { type: 'discard'; player: number; tile: number; riichi?: boolean }
   | { type: 'claim'; player: number }
   | { type: 'pass'; player: number }
   | { type: 'next' };

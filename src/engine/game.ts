@@ -1,6 +1,6 @@
 import { handDistance, isComplete } from './hand';
 import { rand, randInt, shuffle } from './rng';
-import { payments, scoreWin } from './score';
+import { payments, RIICHI_COST, scoreWin } from './score';
 import type { Action, Deck, FamilyDef, GameConfig, GameState, Player, QuizPurpose, RoundCtx, Tile } from './types';
 
 export const START_SCORE = 10000;
@@ -59,7 +59,7 @@ export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: 
     dealer: 0,
     ctx: { tiles: [], families: [] },
     wall: [],
-    players: cfg.players.map(() => ({ hand: [], melds: [], discards: [], score: START_SCORE, misses: 0, turns: 0 })),
+    players: cfg.players.map(() => ({ hand: [], melds: [], discards: [], score: START_SCORE, misses: 0, turns: 0, riichi: null, riichiTile: null })),
     turn: 0,
     phase: 'act',
     drawn: null,
@@ -67,6 +67,7 @@ export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: 
     lastDiscard: null,
     claims: [],
     result: null,
+    pot: 0,
     events: [],
   };
   startRound(s, deck, weights);
@@ -86,6 +87,8 @@ function startRound(s: GameState, deck: Deck, weights?: Weights): void {
     p.discards = [];
     p.misses = 0;
     p.turns = 0;
+    p.riichi = null;
+    p.riichiTile = null;
   }
   // 山は 1 人あたり turnLimit 巡ぶんだけ使う（残りは使わない牌）
   s.wall.length = Math.min(s.wall.length, s.players.length * turnLimit(s.cfg.melds));
@@ -142,6 +145,9 @@ function startTurn(s: GameState, deck: Deck): void {
 function win(s: GameState, winner: number, type: 'tsumo' | 'ron', tile: number, from?: number): void {
   const { yaku, total } = scoreWin(s.players[winner], type, s.cfg.melds);
   const deltas = payments(s.players.length, winner, total, from);
+  // 場のリーチ棒は和了った人が取る
+  deltas[winner] += s.pot ?? 0;
+  s.pot = 0;
   s.players.forEach((p, i) => (p.score += deltas[i]));
   s.events.push({ t: 'win', p: winner, type });
   s.result = { type, winner, from, winTile: tile, yaku, total, deltas };
@@ -167,7 +173,22 @@ function canRon(s: GameState, player: number, tile: number): boolean {
 function canPon(s: GameState, player: number, tile: number): boolean {
   const p = s.players[player];
   const fam = s.ctx.tiles[tile].fam;
-  return need(s, p) > 0 && p.hand.filter((t) => s.ctx.tiles[t].fam === fam).length >= 2;
+  return p.riichi == null && need(s, p) > 0 && p.hand.filter((t) => s.ctx.tiles[t].fam === fam).length >= 2;
+}
+
+/** リーチを宣言して捨てられる牌。門前で、捨てたあと聴牌になり、点と山が残っているときだけ。 */
+export function riichiDiscards(s: GameState, player: number): number[] {
+  const p = s.players[player];
+  if (s.phase !== 'act' || s.turn !== player || p.riichi != null || p.melds.length > 0) return [];
+  if (p.score < RIICHI_COST || s.wall.length < s.players.length) return [];
+  return p.hand.filter(
+    (t) =>
+      handDistance(
+        p.hand.filter((x) => x !== t),
+        s.ctx.tiles,
+        s.cfg.melds,
+      ) === 1,
+  );
 }
 
 function doDiscard(s: GameState, deck: Deck, player: number, tile: number): void {
@@ -275,6 +296,16 @@ export function step(prev: GameState, a: Action, deck: Deck, weights?: Weights):
       break;
     case 'discard':
       if (s.phase !== 'act' || !p.hand.includes(a.tile)) bad();
+      // リーチ中は手を変えられない（ツモった牌しか捨てられない）
+      if (p.riichi != null && a.tile !== s.drawn) bad();
+      if (a.riichi) {
+        if (!riichiDiscards(s, a.player).includes(a.tile)) bad();
+        p.riichi = p.turns;
+        p.riichiTile = a.tile;
+        p.score -= RIICHI_COST;
+        s.pot = (s.pot ?? 0) + RIICHI_COST;
+        s.events.push({ t: 'riichi', p: a.player });
+      }
       doDiscard(s, deck, a.player, a.tile);
       break;
     case 'claim': {

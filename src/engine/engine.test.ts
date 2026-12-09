@@ -92,7 +92,7 @@ describe.each(Object.entries(decks))('deck %s', (_, deck) => {
     for (let seed = 1; seed <= 15; seed++) {
       const { s, results } = playOut(deck, melds, seed, 2);
       expect(results.length).toBe(2);
-      expect(s.players.reduce((a, p) => a + p.score, 0)).toBe(40000);
+      expect(s.players.reduce((a, p) => a + p.score, 0) + s.pot).toBe(40000);
     }
   });
 });
@@ -142,5 +142,38 @@ describe('通信用の変換', () => {
       for (let i = 0; i < 30 && s.phase !== 'roundEnd'; i++) s = step(s, cpuAction(s, seeded(i)), deck);
       expect(unpack(JSON.parse(JSON.stringify(pack(s))), deck)).toEqual(s);
     }
+  });
+});
+
+describe('リーチ', () => {
+  it('宣言すると 1000 点を場に出し、以後はツモ切りしかできず、和了で役が付く', () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 40 && seen < 5; seed++) {
+      let s = createGame(decks.chemistry, cfg(3), seed);
+      const rnd = () => 0.01;
+      for (let i = 0; i < 3000 && s.phase !== 'gameEnd'; i++) {
+        if (s.phase === 'roundEnd') {
+          const r = s.result!;
+          if (r.winner !== undefined && r.yaku.some((y) => y.name === 'リーチ')) seen++;
+          s = step(s, { type: 'next' }, decks.chemistry);
+          continue;
+        }
+        const a = cpuAction(s, rnd);
+        const pot = s.pot;
+        if (a.type !== 'discard') {
+          s = step(s, a, decks.chemistry);
+          continue;
+        }
+        const p = s.players[a.player];
+        if (p.riichi != null) expect(a.tile).toBe(s.drawn);
+        const score = p.score;
+        s = step(s, a, decks.chemistry);
+        if (a.riichi && s.phase !== 'roundEnd') {
+          expect(s.pot).toBe(pot + 1000);
+          expect(s.players[a.player].score).toBe(score - 1000);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 });

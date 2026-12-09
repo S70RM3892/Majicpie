@@ -87,7 +87,25 @@ export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: 
           <li>山は 1 人あたり {4 + 4 * melds} 回のツモで尽きる。間に合わないと思ったらポンで速度を取る。和了れなければ 0 点だ。</li>
         </ul>
 
-        <h2>5. 点</h2>
+        <h2>5. リーチ</h2>
+        <ul className="rules">
+          <li>
+            <b>条件</b>: ポンをしていない。1 枚捨てれば聴牌になる。1000 点以上持っている。
+          </li>
+          <li>
+            <b>やり方</b>: 「リーチ」を押すと、捨てれば聴牌になる牌が光る。その 1 枚を捨てると宣言になり、1000 点（リーチ棒）を場に出す。
+          </li>
+          <li>
+            <b>得</b>: 和了れば +1000 点。次の自分のツモまでに和了れば「一発」でさらに +500 点。
+          </li>
+          <li>
+            <b>損</b>: 以後は手を変えられない。和了牌以外は自動でツモ切りになり、ポンもできない。他人に和了られると、出したリーチ棒はその人のものになる。
+          </li>
+          <li>場に残ったリーチ棒（供託）は、次に和了った人が全部取る。流局なら次の局へ持ち越す。</li>
+          <li>リーチ中も、和了牌の問題に正解しないと和了れない。待ちの牌の意味を言えない手でリーチしない。</li>
+        </ul>
+
+        <h2>6. 点</h2>
         <table className="weak">
           <tbody>
             <tr>
@@ -99,6 +117,16 @@ export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: 
               <th>門前</th>
               <td>1000</td>
               <td className="dim">ポンを 1 度もしない</td>
+            </tr>
+            <tr>
+              <th>リーチ</th>
+              <td>1000</td>
+              <td className="dim">宣言して和了</td>
+            </tr>
+            <tr>
+              <th>一発</th>
+              <td>500</td>
+              <td className="dim">リーチ後、次の自分のツモまでに和了</td>
             </tr>
             <tr>
               <th>ツモ</th>
@@ -117,11 +145,11 @@ export function Textbook({ deckKey, melds, onExit }: { deckKey: DeckKey; melds: 
             </tr>
           </tbody>
         </table>
-        <p className="dim">最高は 3500 点。ロンは捨てた 1 人が全額を払う。結局、いちばん効くのは「全部の牌を読めること」だ。下の一覧で覚える。</p>
+        <p className="dim">最高は 5000 点（＋場のリーチ棒）。ロンは捨てた 1 人が全額を払う。結局、いちばん効くのは「全部の牌を読めること」だ。下の一覧で覚える。</p>
       </section>
 
       <section>
-        <h2>6. 組の一覧（面子になる牌）</h2>
+        <h2>7. 組の一覧（面子になる牌）</h2>
         <div className="choice">
           {DECKS.map(([k, label]) => (
             <button

@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Backdrop } from './Backdrop';
 import { cpuAction, timeoutAction } from '../engine/ai';
-import { canTsumo, pendingPlayer, playerDistance } from '../engine/game';
+import { decks, type DeckKey } from '../data/decks';
+import { canTsumo, pendingPlayer, playerDistance, riichiDiscards } from '../engine/game';
 import { waits } from '../engine/hand';
 import type { Action, Deck, GameEvent, GameState, RoundResult, Tile, TileDef } from '../engine/types';
 import { record } from '../stats';
 import { Avatar } from './Avatar';
+import { Textbook } from './Textbook';
 
 interface Props {
   deck: Deck;
@@ -80,6 +82,8 @@ function TileView({
   families,
   showGroup,
   small,
+  mini,
+  reach,
   selected,
   marked,
   onClick,
@@ -90,17 +94,32 @@ function TileView({
   small?: boolean;
   selected?: boolean;
   marked?: boolean;
+  mini?: boolean;
+  reach?: boolean;
   onClick?: () => void;
 }) {
   const len = tile.def.face.length;
-  const cls = ['tile', small && 'small', selected && 'selected', marked && 'marked', /^[\x20-\x7e]+$/.test(tile.def.face) ? (len > 11 ? 'xlong' : len > 9 ? 'long' : len > 7 ? 'mid' : '') : len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
+  const cls = ['tile', small && 'small', mini && 'mini', reach && 'reach', selected && 'selected', marked && 'marked', /^[\x20-\x7e]+$/.test(tile.def.face) ? (len > 11 ? 'xlong' : len > 9 ? 'long' : len > 7 ? 'mid' : '') : len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
   return (
     <button className={cls} onClick={onClick} disabled={!onClick}>
       {showGroup && <Emblem fam={tile.fam} />}
-      <span className="face">{tile.def.face}</span>
+      {!(mini && showGroup) && <span className="face">{mini ? [...tile.def.face][0] : tile.def.face}</span>}
       {showGroup && !small && <span className="group">{families[tile.fam].label}</span>}
     </button>
   );
+}
+
+/** スマホの横向きのような、背の低い画面か */
+function useCompact(): boolean {
+  const query = '(max-height: 500px)';
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const f = () => setOn(m.matches);
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
+  return on;
 }
 
 function describe(e: GameEvent, names: string[]): string | null {
@@ -109,6 +128,8 @@ function describe(e: GameEvent, names: string[]): string | null {
       return `${names[e.p]}: 誤答${e.purpose === 'draw' ? 'でツモ切り' : e.purpose === 'pon' ? '、ポン失敗' : '、ロン失敗'}`;
     case 'pon':
       return `${names[e.p]}: ポン`;
+    case 'riichi':
+      return `${names[e.p]}: リーチ`;
     case 'win':
       return `${names[e.p]}: ${e.type === 'tsumo' ? 'ツモ' : 'ロン'}`;
     case 'exhausted':
@@ -165,6 +186,10 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const [missed, setMissed] = useState<TileDef[]>([]);
   /** 河や副露の牌を押すと、省略された文字を全部見せる */
   const [peek, setPeek] = useState<number | null>(null);
+  /** リーチの宣言牌を選んでいる最中 */
+  const [reaching, setReaching] = useState(false);
+  const [book, setBook] = useState(false);
+  const compact = useCompact();
 
   const names = cfg.players.map((p) => p.name);
   const { tiles, families } = game.ctx;
@@ -173,6 +198,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const apply = (a: Action) => {
     setSelected(null);
     setPeek(null);
+    setReaching(false);
     applyAction(a);
   };
   const prevPhase = useRef(game.phase);
@@ -184,6 +210,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     if (text.length > 0) setNotice(text[text.length - 1]!);
     // 席の横に出す吹き出し
     for (const e of game.events) {
+      if (e.t === 'riichi') setCallout({ p: e.p, text: 'リーチ', bad: false, key: Date.now() });
       if (e.t === 'pon') setCallout({ p: e.p, text: 'ポン', bad: false, key: Date.now() });
       if (e.t === 'miss') setCallout({ p: e.p, text: 'ミス', bad: true, key: Date.now() });
     }
@@ -250,12 +277,26 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const waitLabels = tenpai && showGroups ? waits(me.hand, tiles, need, families.length).map((f) => families[f].label) : [];
   const sel = selected !== null && me.hand.includes(selected) ? tiles[selected] : null;
 
+  const reachTiles = myAct ? riichiDiscards(game, ME) : [];
+  const inRiichi = me.riichi != null;
+  // リーチ中は、和了れない牌を自動でツモ切りする
+  const autoDiscard = myAct && inRiichi && !canTsumo(game, ME) ? game.drawn : null;
+  useEffect(() => {
+    if (autoDiscard === null) return;
+    const id = setTimeout(() => applyRef.current({ type: 'discard', player: ME, tile: autoDiscard }), 900);
+    return () => clearTimeout(id);
+  }, [autoDiscard]);
   const tapTile = (t: number) => {
+    if (reaching) {
+      if (reachTiles.includes(t)) apply({ type: 'discard', player: ME, tile: t, riichi: true });
+      return;
+    }
+    if (inRiichi) return setSelected(t);
     if (myAct && selected === t) apply({ type: 'discard', player: ME, tile: t });
     else setSelected(t);
   };
 
-  const view = (t: number, opts: { small?: boolean; onClick?: () => void; marked?: boolean } = {}) => (
+  const view = (t: number, opts: { small?: boolean; mini?: boolean; reach?: boolean; onClick?: () => void; marked?: boolean } = {}) => (
     <TileView key={t} tile={tiles[t]} families={families} showGroup={showGroups} selected={selected === t} {...opts} />
   );
 
@@ -275,12 +316,12 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const ranking = game.phase === 'gameEnd' ? game.players.map((p, i) => ({ i, score: p.score })).sort((a, b) => b.score - a.score) : null;
 
   const at = (k: number) => (ME + k) % game.players.length;
-  const melds = (i: number) =>
+  const melds = (i: number, mini: boolean) =>
     game.players[i].melds.length > 0 && (
       <div className="melds">
         {game.players[i].melds.map((m, k) => (
           <span key={k} className="meld">
-            {m.map((t) => view(t, { small: true, onClick: () => setPeek(t) }))}
+            {m.map((t) => view(t, { small: true, mini, onClick: () => setPeek(t) }))}
           </span>
         ))}
       </div>
@@ -292,6 +333,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
         {game.dealer === i && <i className="dealer">親</i>}
         {game.players[i].score.toLocaleString()}
       </span>
+      {game.players[i].riichi != null && <i className="stick" title="リーチ" />}
     </div>
   );
   const bubble = (i: number) =>
@@ -312,15 +354,23 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           <i key={t} />
         ))}
       </div>
-      {pos === 'top' && melds(i)}
+      {melds(i, pos !== 'top' || compact)}
     </div>
   );
-  const river = (i: number, pos: string, max: number) => (
-    <div className={`river ${pos}`}>
-      {(pos === 'left' || pos === 'right') && melds(i)}
-      {game.players[i].discards.slice(-max).map((t) => view(t, { small: true, onClick: () => setPeek(t), marked: game.lastDiscard?.tile === t && game.phase === 'claim' }))}
-    </div>
-  );
+  // 河: 新しい牌は文字つきで、古い牌は刻印だけの小さな牌に畳む。どの牌も押せば全文が見える。
+  const river = (i: number, pos: string) => {
+    const side = pos === 'left' || pos === 'right';
+    const full = side ? (compact ? 3 : 6) : compact ? 4 : 6;
+    const all = game.players[i].discards;
+    const old = all.slice(0, Math.max(0, all.length - full));
+    const opts = (t: number) => ({ small: true, reach: game.players[i].riichiTile === t, onClick: () => setPeek(t) });
+    return (
+      <div className={`river ${pos}`}>
+        {old.length > 0 && <div className="minis">{old.map((t) => view(t, { ...opts(t), mini: true }))}</div>}
+        <div className="fulls">{all.slice(old.length).map((t) => view(t, { ...opts(t), marked: game.lastDiscard?.tile === t && game.phase === 'claim' }))}</div>
+      </div>
+    );
+  };
   const review = missed.length > 0 && (
     <>
       <h3>この対局で間違えた牌</h3>
@@ -347,8 +397,8 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
 
       <div className="felt">
         {showdown && <Showdown result={showdown} game={game} tiles={tiles} families={families} name={names[showdown.winner!]} from={showdown.from !== undefined ? names[showdown.from] : null} onDone={() => setShownDown(winKey)} />}
-        {river(at(2), 'top', 12)}
-        {river(at(3), 'left', 9)}
+        {river(at(2), 'top')}
+        {river(at(3), 'left')}
         <div className="console">
           {pending !== null && <i className={`turn ${POSITIONS[(pending - ME + 4) % 4]}`} />}
           <div className="dial">
@@ -363,11 +413,17 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
               {title && `${title}・`}
               {deck.name}
             </span>
+            {game.pot > 0 && (
+              <span className="pot">
+                <i className="stick" />
+                供託 {game.pot}
+              </span>
+            )}
           </div>
           <span className="notice">{notice}</span>
         </div>
-        {river(at(1), 'right', 9)}
-        {river(ME, 'bottom', 12)}
+        {river(at(1), 'right')}
+        {river(ME, 'bottom')}
       </div>
 
       <div className={`mine ${pending === ME ? 'active' : ''}`}>
@@ -383,17 +439,22 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           <div className="bar">
             <div className="info">
               {tenpai && <span className="tenpai">聴牌{waitLabels.length > 0 && `　待ち ${waitLabels.join('・')}`}</span>}
-              {peek !== null ? (
+              {inRiichi && <span className="tenpai">リーチ中</span>}
+              {reaching ? (
+                <span className="hint">光っている牌を捨てるとリーチ。以後は手を変えられない。和了で +1000、1000 点を場に出す</span>
+              ) : peek !== null ? (
                 <span className="hint">{tiles[peek].def.face}</span>
               ) : sel ? (
                 <>
                   <b>{sel.def.face}</b>
                   <span>{sel.def.answer}</span>
                   {showGroups && <span className="chip">{families[sel.fam].label}</span>}
-                  {myAct && <span className="dim">もう一度押すと捨てる</span>}
+                  {myAct && !inRiichi && <span className="dim">もう一度押すと捨てる</span>}
                 </>
+              ) : autoDiscard !== null ? (
+                <span className="hint">和了牌ではないのでツモ切り</span>
               ) : myAct ? (
-                <span className="hint">捨てる牌を選ぶ</span>
+                <span className="hint">{reachTiles.length > 0 ? '聴牌にできる。リーチを押すと宣言できる' : '捨てる牌を選ぶ'}</span>
               ) : myClaim ? (
                 <span className="hint">
                   {names[game.lastDiscard!.player]} の捨て牌「{tiles[game.lastDiscard!.tile].def.face}」
@@ -404,6 +465,11 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
               {myAct && canTsumo(game, ME) && (
                 <button className="go" onClick={() => apply({ type: 'tsumo', player: ME })}>
                   ツモ
+                </button>
+              )}
+              {reachTiles.length > 0 && !canTsumo(game, ME) && (
+                <button className={reaching ? 'pass' : 'go reachBtn'} onClick={() => { setSelected(null); setReaching(!reaching); }}>
+                  {reaching ? 'やめる' : 'リーチ'}
                 </button>
               )}
               {myClaim && (
@@ -424,11 +490,20 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
                 {m.map((t) => view(t, { small: true }))}
               </span>
             ))}
-            {hand.map((t) => view(t, { onClick: () => tapTile(t) }))}
-            {drawn !== null && <span className="drawn">{view(drawn, { onClick: () => tapTile(drawn) })}</span>}
+            {hand.map((t) => view(t, { onClick: () => tapTile(t), marked: reaching && reachTiles.includes(t) }))}
+            {drawn !== null && <span className="drawn">{view(drawn, { onClick: () => tapTile(drawn), marked: reaching && reachTiles.includes(drawn) })}</span>}
           </div>
         </div>
       </div>
+
+      <button className="quit bookBtn" onClick={() => setBook(true)}>
+        教科書
+      </button>
+      {book && (
+        <div className="bookLayer">
+          <Textbook deckKey={(Object.keys(decks) as DeckKey[]).find((k) => decks[k].id === deck.id) ?? 'english'} melds={cfg.melds} onExit={() => setBook(false)} />
+        </div>
+      )}
 
       <div className="rotate">
         画面を横向きにしてください
