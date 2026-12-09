@@ -264,8 +264,8 @@ describe('役', () => {
     expect(yakuTotal(y)).toBe(Math.ceil(y.reduce((a, x) => a + x.pts, 0) / 100) * 100);
   });
 
-  it('双子・双子面子（同じ牌が 2 枚）と三者三様は、点の高い分け方を選ぶ', () => {
-    const s = table(2, [[0, 'a'], [0, 'a'], [0, 'b'], ...meld(4), ...pair(8, true)]);
+  it('双子・双子面子（同じ牌を含む面子 2 つ）と三者三様は、点の高い分け方を選ぶ', () => {
+    const s = table(2, [[0, 'a'], [0, 'a'], [0, 'b'], [4, 'c'], [4, 'c'], [4, 'd'], ...pair(8, true)]);
     const y = names(tsumo(s));
     expect(y).toContain('双子');
     expect(y).toContain('双子面子');
