@@ -29,6 +29,8 @@ export interface Prefs {
   dailyGames: number;
   /** 23 時から 5 時は新しい対局を始めない */
   nightStop: boolean;
+  /** 対局中に道場を開いているとき、自分の番が来たら卓に戻す */
+  dojoAutoBack: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -46,6 +48,7 @@ export const DEFAULT_PREFS: Prefs = {
   colorSafe: false,
   dailyGames: 3,
   nightStop: true,
+  dojoAutoBack: true,
 };
 
 const KEY = 'majicpie.prefs.v1';

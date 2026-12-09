@@ -14,6 +14,7 @@ import { CPU_NAMES, cpuStyleOf } from './online/rooms';
 import { usePrefs } from './settings';
 import { Drill, dueCount, exportStudy, importStudy, progress, todayMisses } from './study';
 import { PrefsPanel } from './ui/PrefsPanel';
+import { DOJO_TOUCHED } from './ui/DojoDrawer';
 import { Ranking } from './ui/Ranking';
 import { weakFaces, weakItems, weightsFor } from './stats';
 import { Avatar } from './ui/Avatar';
@@ -164,6 +165,20 @@ function Screens() {
       if (d && d.uid === account.id) reward({ t: 'dojo', reviewCorrect: d.reviewCorrect, firm: d.firm });
     });
   }, [account?.id, page]);
+  // 対局中に道場を閉じたら、道場の記録を読み直して定着スタンプに反映する（1 分に 1 回まで）
+  useEffect(() => {
+    if (!account) return;
+    let last = 0;
+    const on = () => {
+      if (Date.now() - last < 60_000) return;
+      last = Date.now();
+      syncDojo(account.id).then((d) => {
+        if (d && d.uid === account.id) reward({ t: 'dojo', reviewCorrect: d.reviewCorrect, firm: d.firm });
+      });
+    };
+    window.addEventListener(DOJO_TOUCHED, on);
+    return () => window.removeEventListener(DOJO_TOUCHED, on);
+  }, [account?.id]);
   // 端末間の保存: ログイン中は、ホームに戻るたびに（2 分に 1 回まで）サーバーと合わせる
   const [saveNote, setSaveNote] = useState('');
   useEffect(() => {

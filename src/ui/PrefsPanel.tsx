@@ -103,6 +103,15 @@ export function PrefsPanel({ onClose }: { onClose: () => void }) {
           ]}
         />
         <Row
+          label="道場から自動で戻る"
+          hint="対局中に単語道場を開いているとき、自分の番とロンの機会で卓に戻す（ポンは見送る）"
+          k="dojoAutoBack"
+          options={[
+            [true, 'する'],
+            [false, 'しない'],
+          ]}
+        />
+        <Row
           label="自動で和了る"
           hint="和了れるときに確認なしで和了る"
           k="autoWin"

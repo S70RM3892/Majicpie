@@ -11,6 +11,7 @@ import { reward } from '../meta';
 import { usePrefs } from '../settings';
 import { answerCard, Drill, todayMisses } from '../study';
 import { DOJO_URL } from '../dojo';
+import { DojoDrawer } from './DojoDrawer';
 import { Avatar } from './Avatar';
 import { PrefsPanel } from './PrefsPanel';
 import { Textbook } from './Textbook';
@@ -230,6 +231,8 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const [book, setBook] = useState(false);
   /** 今日まちがえた牌の特訓を、対局の画面の上で開く */
   const [missDrill, setMissDrill] = useState(false);
+  /** 相手の番の間に、本家の単語道場を横に開く */
+  const [dojoOpen, setDojoOpen] = useState(false);
   const deckKey = (Object.keys(decks) as DeckKey[]).find((k) => decks[k] === deck) ?? (Object.keys(decks) as DeckKey[]).find((k) => decks[k].id === deck.id) ?? 'english';
   const [gear, setGear] = useState(false);
   const prefs = usePrefs();
@@ -327,6 +330,30 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     }, delay);
     return () => clearTimeout(id);
   }, [game, idleMs]);
+
+  // 道場を開いている間に自分の番が来たら（局が終わっても）卓に戻す
+  const myTurnNow = !spectate && pending === ME;
+  const dojoPonPass = dojoOpen && !spectate && game.phase === 'claim' && game.claims[0]?.player === ME && game.claims[0].type === 'pon';
+  const waiting = !spectate && pending !== null && pending !== ME && game.phase !== 'gameEnd';
+  const dojoStatus = game.phase === 'gameEnd' ? '終局' : game.phase === 'roundEnd' ? '局の終わり' : dojoPonPass ? 'ポンは見送り中' : myTurnNow ? 'あなたの番' : pending !== null ? `${names[pending]} の番` : '';
+  // 道場を開いている間のポンは見送る（大卓ではポンの機会が多く、そのたびに戻されると道場が進まない）。ロンと自分の手番では戻す
+  useEffect(() => {
+    if (!dojoPonPass) return;
+    const id = setTimeout(() => applyRef.current({ type: 'pass', player: ME }), 250);
+    return () => clearTimeout(id);
+  }, [dojoPonPass, game]);
+  useEffect(() => {
+    if (!dojoOpen || !prefs.dojoAutoBack || dojoPonPass) return;
+    if (myTurnNow || game.phase === 'roundEnd' || game.phase === 'gameEnd') {
+      setDojoOpen(false);
+      fx('select', { power: 0.6 });
+      try {
+        if (prefs.haptics) navigator.vibrate?.([30, 40, 30]);
+      } catch {
+        // 振動できなくてもよい
+      }
+    }
+  }, [myTurnNow, game.phase, dojoOpen, prefs.dojoAutoBack, dojoPonPass]);
 
   // 正解の表示は自動で閉じる
   useEffect(() => {
@@ -714,6 +741,10 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
         </div>
       )}
 
+      <button className={`quit dojoBtn ${waiting ? 'wait' : ''} ${dojoOpen ? 'on' : ''}`} onClick={() => setDojoOpen((v) => !v)} title="相手の番の間に単語道場">
+        道場
+      </button>
+      <DojoDrawer open={dojoOpen} status={dojoStatus} mine={myTurnNow} onClose={() => setDojoOpen(false)} />
       <button className="quit gearBtn" onClick={() => setGear(true)}>
         設定
       </button>
