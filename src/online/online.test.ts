@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeThrottle, validBody } from './chat';
-import { allWantAgain } from './rooms';
+import { allWantAgain, seatsFor, type RoomConfig } from './rooms';
 import { weekDays, weekStart } from './weekly';
 
 describe('weekStart（月曜始まり・日本時間）', () => {
@@ -48,5 +48,22 @@ describe('再戦の票', () => {
     expect(allWantAgain(seats, [{ uid: 'a', again: 7 }, { uid: 'b', again: 6 }], 7)).toBe(false);
     expect(allWantAgain(seats, [{ uid: 'a', again: 7 }, { uid: 'b', again: 7 }, { uid: 'w', again: null }], 7)).toBe(true);
     expect(allWantAgain([{ uid: null, name: 'CPU' }], [], 1)).toBe(false);
+  });
+});
+
+describe('席決め', () => {
+  const base: RoomConfig = { deck: 'english', melds: 3, rounds: 1, skill: 0.8 };
+  const ms = ['a', 'b', 'c', 'd', 'e'].map((u) => ({ user_id: u, name: u.toUpperCase() }));
+  it('入室順に 4 人、足りない席は CPU', () => {
+    expect(seatsFor(base, ms).map((s) => s.uid)).toEqual(['a', 'b', 'c', 'd']);
+    expect(seatsFor(base, ms.slice(0, 2)).map((s) => s.uid)).toEqual(['a', 'b', null, null]);
+  });
+  it('ホストの並べ替えと観戦', () => {
+    expect(seatsFor({ ...base, order: ['c', 'a'], bench: ['b'] }, ms).map((s) => s.uid)).toEqual(['c', 'a', 'd', 'e']);
+  });
+  it('席を混ぜても顔ぶれは同じ', () => {
+    let k = 0;
+    const seats = seatsFor({ ...base, seating: 'random' }, ms.slice(0, 3), () => [0.1, 0.9, 0.5][k++ % 3]);
+    expect(seats.map((s) => s.uid ?? 'cpu').sort()).toEqual(['a', 'b', 'c', 'cpu']);
   });
 });

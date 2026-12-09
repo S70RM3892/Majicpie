@@ -37,6 +37,8 @@ export interface Presence {
   watch: boolean;
   /** 再戦の票: 終局したときの部屋の version。今の version と同じなら「もう一局」を押している */
   again: number | null;
+  /** ロビーで「準備 OK」を押している */
+  ready?: boolean;
 }
 
 /** 受け取った本文が決まったものか確かめる（知らないものは捨てる） */
@@ -84,7 +86,7 @@ export function openLive(
     const all: Presence[] = [];
     for (const [uid, list] of Object.entries(state)) {
       const p = list[list.length - 1];
-      if (p) all.push({ uid, name: String(p.name ?? '').slice(0, 16), watch: !!p.watch, again: typeof p.again === 'number' ? p.again : null });
+      if (p) all.push({ uid, name: String(p.name ?? '').slice(0, 16), watch: !!p.watch, again: typeof p.again === 'number' ? p.again : null, ready: !!p.ready });
     }
     if (!closed) on.presence(all);
   };

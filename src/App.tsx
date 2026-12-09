@@ -105,7 +105,14 @@ type Page = 'home' | 'book' | 'drill' | 'missDrill' | 'gacha' | 'locker' | 'reco
 function Screens() {
   const [settings, setSettings] = useState(loadSettings);
   const [playing, setPlaying] = useState(0);
-  const [online, setOnline] = useState(false);
+  // 招待リンク（?room=XXXXX）で開いたら、通信対戦の画面から始める
+  const [invite] = useState(() => {
+    const code = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 5) return undefined;
+    history.replaceState(null, '', location.pathname);
+    return code;
+  });
+  const [online, setOnline] = useState(() => !!invite && !playBlock());
   const [page, setPage] = useState<Page>('home');
   const [gear, setGear] = useState(false);
   const home = () => setPage('home');
@@ -229,7 +236,7 @@ function Screens() {
   if (page === 'locker') return <Locker onExit={home} />;
   if (page === 'records') return <Records onExit={home} />;
   if (page === 'rank') return <Ranking onExit={home} onLogin={home} />;
-  if (online) return <Online config={roomConfig} showGroups={settings.showGroups} account={account} onAccount={setAccount} save={SAVE_FNS} onExit={() => setOnline(false)} />;
+  if (online) return <Online config={roomConfig} showGroups={settings.showGroups} account={account} onAccount={setAccount} save={SAVE_FNS} joinCode={invite} onExit={() => setOnline(false)} />;
   if (playing > 0) {
     const cfg: GameConfig = {
       melds: settings.melds,

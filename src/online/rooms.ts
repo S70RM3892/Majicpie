@@ -13,6 +13,46 @@ export interface RoomConfig {
   shibari?: boolean;
   /** 協力戦（全員で目標の点を目指す） */
   mode?: 'versus' | 'coop';
+  /** 自分の手番で考えられる秒数。無指定は 40 */
+  thinkSec?: number;
+  /** 開始の点。無指定は 25000 */
+  startScore?: number;
+  /** 協力戦: 1 局の誤答の許し。無指定は 5 */
+  coopLives?: number;
+  /** 席順。join = ロビーの並びのまま、random = 開始のたびに混ぜる */
+  seating?: 'join' | 'random';
+  /** ホストが並べた席の順（uid）。ここに無い人は入室順で後ろに付く */
+  order?: string[];
+  /** 席に着かず観戦に回る人（uid） */
+  bench?: string[];
+}
+
+export const CPU_NAMES = ['CPU 東', 'CPU 南', 'CPU 西', 'CPU 北'];
+
+/** ロビーに並べる順（ホストの並べ替え → 入室順） */
+export function orderMembers(config: RoomConfig, members: Member[]): Member[] {
+  const rank = (m: Member) => {
+    const i = (config.order ?? []).indexOf(m.user_id);
+    return i < 0 ? 1e6 + members.indexOf(m) : i;
+  };
+  return [...members].sort((a, b) => rank(a) - rank(b));
+}
+
+/** 対局の席を決める。観戦に回した人は除き、4 人に足りない席は CPU。rand は 0 以上 1 未満（席を混ぜるときだけ使う）。 */
+export function seatsFor(config: RoomConfig, members: Member[], rand: () => number = Math.random): Seat[] {
+  const bench = config.bench ?? [];
+  const humans: Seat[] = orderMembers(config, members)
+    .filter((m) => !bench.includes(m.user_id))
+    .slice(0, 4)
+    .map((m) => ({ uid: m.user_id, name: m.name }));
+  const seats: Seat[] = [...humans, ...CPU_NAMES.slice(humans.length).map((name) => ({ uid: null, name }))];
+  if (config.seating === 'random') {
+    for (let i = seats.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [seats[i], seats[j]] = [seats[j], seats[i]];
+    }
+  }
+  return seats;
 }
 
 const MIX = ['gachi', 'roman', 'zako'] as const;
