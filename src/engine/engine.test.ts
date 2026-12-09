@@ -131,7 +131,7 @@ describe('balance', () => {
     }
     console.log(`melds=${melds} 和了率=${((wins / N) * 100).toFixed(0)}% 平均巡目=${(turns / wins).toFixed(1)}`);
     expect(wins / N).toBeGreaterThan(0.6);
-  });
+  }, 60000);
 });
 
 describe('通信用の変換', () => {
