@@ -11,10 +11,10 @@ import { evaluate, hasRealYaku } from './yaku';
  * lateSkip: 山が半分を切ってから見逃す確率 / ink: 一色を狙い始める、一番多い色の割合 / inkW: 狙いの色の牌を残す強さ / pon: 鳴く確率の倍率 /
  * attrs: 狙う性質（色=一色、形=同紋、種類=品詞一色）。手の中で一番そろっているものを狙う
  */
-export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number; attrs: Attr[] }> = {
-  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, attrs: ['ink'] },
-  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, attrs: ['ink'] },
-  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, attrs: ['ink'] },
+export const ROMAN_BY_MELDS: Record<number, { cheap: number; skip: number; lateSkip: number; ink: number; inkW: number; pon: number; ponOff: number; lam: number; late: boolean; attrs: Attr[] }> = {
+  2: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, attrs: ['ink'] },
+  3: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, attrs: ['ink'] },
+  4: { cheap: 7000, skip: 0.5, lateSkip: 0, ink: 0.5, inkW: 1.5, pon: 1, ponOff: 0, lam: 0, late: false, attrs: ['ink'] },
 };
 
 function roman(s: GameState): (typeof ROMAN_BY_MELDS)[number] {
@@ -34,7 +34,7 @@ function early(s: GameState): boolean {
   return s.wall.length > s.players.length * turnLimit(s.cfg.melds) * 0.5;
 }
 
-export type Attr = 'ink' | 'shape' | 'kind';
+export type Attr = 'ink' | 'shape' | 'kind' | 'mark';
 
 interface Target {
   /** この牌が狙いの性質を持つか */
@@ -44,7 +44,7 @@ interface Target {
 }
 
 const attrOf = (s: GameState, tile: number, attr: Attr): string | number =>
-  attr === 'kind' ? s.ctx.tiles[tile].def.kind : emblemOf(s.ctx.tiles[tile].fam)[attr];
+  attr === 'kind' ? s.ctx.tiles[tile].def.kind : attr === 'mark' ? s.ctx.tiles[tile].fam % 9 : emblemOf(s.ctx.tiles[tile].fam)[attr];
 
 /** 手牌と副露で一番多い性質（既定は刻印の色） */
 function target(s: GameState, player: number, attr: Attr = 'ink'): Target {
@@ -101,13 +101,15 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
     const pairs = p.hand.filter((t) => counts.get(tiles[t].fam) === 2);
     if (pairs.length > 0) return pick(pairs, random);
   }
-  if (style === 'zako' || (style === 'roman' && !early(s))) return pick(bestDiscards(s, player), random);
+  if (style === 'zako' || (style === 'roman' && !early(s) && !roman(s).late)) return pick(bestDiscards(s, player), random);
   const faces = new Map<string, number>();
   for (const t of p.hand) faces.set(tiles[t].def.face, (faces.get(tiles[t].def.face) ?? 0) + 1);
   const { match, share } = style === 'roman' ? romanTarget(s, player) : target(s, player);
   // ロマン: 狙いの色（一色）の牌を残す。色がそろっていないうちは弱めに寄せる
   const inkWeight = style === 'roman' ? (share >= roman(s).ink ? roman(s).inkW : 0.05) : 0.05;
   const doraWeight = style === 'roman' ? 0.5 : 0.1;
+  // ロマン: 狙いの性質の牌だけで和了形まであと何枚か、も重みをつけて見る
+  const lam = style === 'roman' && share >= roman(s).ink ? roman(s).lam : 0;
   let best = Infinity;
   let out: number[] = [];
   for (const t of p.hand) {
@@ -120,6 +122,14 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
     // ガチ: しばりで役が無い聴牌（ツモ以外で和了れない）を避ける
     if (style === 'gachi' && v === 1 && s.cfg.shibari !== false && !isCoop(s) && !ronHasYaku(s, player, p.hand.filter((x) => x !== t))) v += 0.5;
     if (match(t)) v += inkWeight;
+    if (lam > 0)
+      v +=
+        lam *
+        handDistance(
+          p.hand.filter((x) => x !== t && match(x)),
+          tiles,
+          need,
+        );
     if (fam === s.dora) v += doraWeight;
     if ((faces.get(tiles[t].def.face) ?? 0) >= 2) v += 0.02;
     if (v < best - 1e-9) [best, out] = [v, [t]];
@@ -168,7 +178,8 @@ function wantsPon(s: GameState, player: number, style: CpuStyle, random: () => n
     const t = romanTarget(s, player);
     const r = roman(s);
     if (t.share < r.ink) return after < before && random() < 0.4 * r.pon;
-    return after < before && t.match(tile) && random() < 0.7 * r.pon;
+    if (!t.match(tile)) return after < before && random() < 0.4 * r.ponOff;
+    return after < before && random() < 0.7 * r.pon;
   }
   // ガチ: 門前で聴牌が近いならリーチを狙って鳴かない
   if (p.melds.length === 0 && before <= 2) return false;

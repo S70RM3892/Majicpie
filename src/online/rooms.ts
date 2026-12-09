@@ -132,3 +132,37 @@ export function watchRoom(code: string, onRoom: (room: Room | null) => void): ()
     void sb.removeChannel(channel);
   };
 }
+
+/** 観戦: 部屋の番号で部屋を読む（席は取らない・書けない）。無ければ null。 */
+export async function spectateRoom(code: string): Promise<Room | null> {
+  const { data, error } = await getClient().rpc('mj_spectate', { p_code: code });
+  fail('観戦', error);
+  const rows = (data ?? []) as Room[];
+  return rows[0] ?? null;
+}
+
+/** 観戦者は部屋の表を直接は読めないので、定期的に読みにいく。戻り値で解除。 */
+export function watchSpectate(code: string, onRoom: (room: Room | null) => void, everyMs = 1500): () => void {
+  let stopped = false;
+  let busy = false;
+  const tick = () => {
+    if (busy) return;
+    busy = true;
+    spectateRoom(code)
+      .then((r) => !stopped && onRoom(r))
+      .catch(() => {})
+      .finally(() => (busy = false));
+  };
+  tick();
+  const timer = setInterval(tick, everyMs);
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}
+
+/** 再戦: 席に着いている人間の全員が、この終局（version）で「もう一局」を押しているか */
+export function allWantAgain(seats: Seat[], votes: { uid: string; again: number | null }[], version: number): boolean {
+  const humans = seats.flatMap((s) => (s.uid ? [s.uid] : []));
+  return humans.length > 0 && humans.every((u) => votes.some((v) => v.uid === u && v.again === version));
+}

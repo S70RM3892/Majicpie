@@ -20,5 +20,16 @@ export const englishHard: Deck = {
   families: hardFamilies.map((f) => ({ ...f, related: (f.related ?? []).filter((r) => hardIds.has(r)) })),
 };
 
-export const decks = { english, englishHard, chemistry };
+const kyodaiFamilies = englishFamilies.filter((f) => f.id.startsWith('京:'));
+const kyodaiIds = new Set(kyodaiFamilies.map((f) => f.id));
+/** 単語道場で「京大」タグが付いた語だけ。意味の近い語で組にしてある */
+export const englishKyodai: Deck = {
+  id: 'english',
+  name: '英単語（京大）',
+  prompt: english.prompt,
+  typed: true,
+  families: kyodaiFamilies.map((f) => ({ ...f, related: (f.related ?? []).filter((r) => kyodaiIds.has(r)) })),
+};
+
+export const decks = { english, englishKyodai, englishHard, chemistry };
 export type DeckKey = keyof typeof decks;

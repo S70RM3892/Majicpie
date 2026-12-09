@@ -331,6 +331,7 @@ function Screens() {
           options={
             [
               ['english', '英単語'],
+              ['englishKyodai', '英単語（京大）'],
               ['englishHard', '英単語（B2 以上）'],
               ['chemistry', '化学'],
             ] as [DeckKey, string][]

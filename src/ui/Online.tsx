@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { decks } from '../data/decks';
 import { createGame, step } from '../engine/game';
 import type { Action, GameConfig } from '../engine/types';
 import { nameProblem, passphraseProblem } from '../online/account';
 import { fetchArts, fetchProfiles, signIn, signOut, signUp, type Account } from '../online/client';
-import { cpuStyleOf, createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, watchRoom, type Member, type Room, type RoomConfig, type Seat } from '../online/rooms';
+import { CHAT_GAP_MS, CHAT_SHOW_MS, openLive, PHRASES, STAMPS, type ChatBody, type ChatMessage, type Live, type Presence } from '../online/chat';
+import { syncSave, type SaveFns } from '../online/cloud';
+import { allWantAgain, cpuStyleOf, createRoom, fetchMembers, fetchRoom, joinRoom, leaveRoom, pushRoom, spectateRoom, watchRoom, watchSpectate, type Member, type Room, type RoomConfig, type Seat } from '../online/rooms';
 import { pack, unpack } from '../online/serialize';
+import { flushWeekly } from '../online/weekly';
 import { loadProfile, type Profile } from '../profile';
 import { Avatar } from './Avatar';
 import { Backdrop } from './Backdrop';
 import { Game } from './Game';
+import './online.css';
 
 /** 自分の手番で考えられる時間 */
 const IDLE_MS = 40000;
@@ -29,12 +33,36 @@ function newGame(config: RoomConfig, seats: Seat[]) {
   return pack(createGame(decks[config.deck], cfg, crypto.getRandomValues(new Int32Array(1))[0]));
 }
 
-export function Online({ config, showGroups, account, onAccount, onExit }: { config: RoomConfig; showGroups: boolean; account: Account | null | undefined; onAccount: (a: Account | null) => void; onExit: () => void }) {
+/** 座席の色（Game.tsx の SEAT_COLORS と同じ並び） */
+const SEAT_COLORS = ['var(--orange)', 'var(--teal)', 'var(--purple)', 'var(--coral)'];
+
+export function Online({
+  config,
+  showGroups,
+  account,
+  onAccount,
+  onExit,
+  save,
+}: {
+  config: RoomConfig;
+  showGroups: boolean;
+  account: Account | null | undefined;
+  onAccount: (a: Account | null) => void;
+  onExit: () => void;
+  /** 端末間の保存に使う関数（../meta の exportMeta / importMeta、../study の exportStudy / importStudy）。渡すと「端末間の保存」を出す */
+  save?: SaveFns;
+}) {
   const [room, setRoom] = useState<Room | null>(null);
+  const [watch, setWatch] = useState<Room | null>(null);
   const [error, setError] = useState('');
   const setAccount = onAccount;
   // 表示名は、ホームで設定した名前（無ければアカウントの名前）
   const player = account && { ...account, name: loadProfile()?.name.trim() || account.name };
+
+  // ためておいた週間リーグの増分を送る
+  useEffect(() => {
+    if (account) flushWeekly(account.id, player!.name).catch(() => {});
+  }, [account?.id]);
 
   const back = (
     <button className="start alt" onClick={onExit}>
@@ -51,6 +79,18 @@ export function Online({ config, showGroups, account, onAccount, onExit }: { con
         <AuthForm onDone={setAccount} />
         {back}
       </main>
+    );
+  if (watch)
+    return (
+      <WatchView
+        account={player!}
+        initial={watch}
+        showGroups={showGroups}
+        onExit={(why) => {
+          setWatch(null);
+          setError(why ?? '');
+        }}
+      />
     );
   if (room)
     return (
@@ -75,7 +115,8 @@ export function Online({ config, showGroups, account, onAccount, onExit }: { con
         </p>
         <button onClick={() => signOut().then(() => setAccount(null))}>ログアウト</button>
       </section>
-      <EnterRoom account={player!} config={config} onRoom={setRoom} />
+      <EnterRoom account={player!} config={config} onRoom={setRoom} onWatch={setWatch} />
+      {save && <CloudSave account={account} fns={save} />}
       <p className="error">{error}</p>
       {back}
     </main>
@@ -144,7 +185,32 @@ export function AuthForm({ onDone }: { onDone: (a: Account) => void }) {
   );
 }
 
-function EnterRoom({ account, config, onRoom }: { account: Account; config: RoomConfig; onRoom: (r: Room) => void }) {
+function CloudSave({ account, fns }: { account: Account; fns: SaveFns }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const run = () => {
+    setBusy(true);
+    setNote('');
+    syncSave(account.id, fns)
+      .then((r) => setNote(r.pulled ? '同期した（サーバーの記録と合わせた）' : 'サーバーに初めて保存した'))
+      .catch((e) => setNote(message(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <section>
+      <h2>端末間の保存</h2>
+      <p className="dim">スタンプ・スキン・暗記の段階を、同じアカウントの別の端末と合わせる。多い方・新しい方が残る。</p>
+      <div className="cloudRow">
+        <button disabled={busy} onClick={run}>
+          {busy ? '同期中…' : '同期する'}
+        </button>
+        <span className="dim">{note}</span>
+      </div>
+    </section>
+  );
+}
+
+function EnterRoom({ account, config, onRoom, onWatch }: { account: Account; config: RoomConfig; onRoom: (r: Room) => void; onWatch: (r: Room) => void }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -167,7 +233,21 @@ function EnterRoom({ account, config, onRoom }: { account: Account; config: Room
         <button disabled={busy || code.length !== 5} onClick={() => run(joinRoom(account, code))}>
           入る
         </button>
+        <button
+          disabled={busy || code.length !== 5}
+          onClick={() => {
+            setBusy(true);
+            setError('');
+            spectateRoom(code)
+              .then((r) => (r ? onWatch(r) : setError('その部屋は見つかりません')))
+              .catch((e) => setError(message(e)))
+              .finally(() => setBusy(false));
+          }}
+        >
+          観戦
+        </button>
       </div>
+      <p className="dim">満席や対局中の部屋は「観戦」で見られる（席は取らない）。</p>
       <p className="error">{error}</p>
     </section>
   );
@@ -186,6 +266,10 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
     setRoomState(r);
   };
   const isHost = room.host === account.id;
+  const { live, presence, messages } = useLive(initial.code, account, false);
+  // 席の無い参加者は観戦として数える
+  const seated = room.status !== 'playing' || room.seats.some((s) => s.uid === account.id);
+  useEffect(() => live?.track({ watch: !seated }), [live, seated]);
 
   // 他の人の変更を受け取る。手元より古い版は無視する。
   useEffect(
@@ -254,18 +338,13 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
   };
 
   if (room.status === 'playing' && game) {
-    const me = room.seats.findIndex((s) => s.uid === account.id);
-    if (me < 0)
-      return (
-        <main className="home online">
-        <Backdrop />
-          <p>この部屋は対局中で、席がありません。</p>
-          <button onClick={() => onExit()}>戻る</button>
-        </main>
-      );
+    const seat = room.seats.findIndex((s) => s.uid === account.id);
+    // 席の無い参加者（対局中に入った人・5 人目以降）は観戦になる
+    const watching = seat < 0;
+    const me = watching ? 0 : seat;
     const apply = (a: Action) => {
       const cur = roomRef.current;
-      if (!cur.state) return;
+      if (!cur.state || watching) return;
       try {
         push({ state: pack(step(unpack(cur.state, deck), a, deck)) });
       } catch {
@@ -273,21 +352,36 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
       }
     };
     return (
-      <Game
-        deck={deck}
-        game={game}
-        apply={apply}
-        me={me}
-        showGroups={showGroups}
-        drive={me === room.seats.findIndex((s) => s.uid !== null)}
-        idleMs={IDLE_MS}
-        canAdvance={isHost}
-        title={`部屋 ${room.code}`}
-        avatars={room.seats.map((s) => (s.uid ? profiles[s.uid]?.avatar ?? null : null))}
-        arts={room.seats.map((s) => (s.uid ? arts[s.uid] ?? null : null))}
-        onExit={exit}
-        onRestart={() => push({ state: newGame(room.config, room.seats) })}
-      />
+      <>
+        <Game
+          deck={deck}
+          game={game}
+          apply={apply}
+          me={me}
+          showGroups={showGroups}
+          drive={!watching && me === room.seats.findIndex((s) => s.uid !== null)}
+          idleMs={watching ? undefined : IDLE_MS}
+          canAdvance={isHost && !watching}
+          title={`部屋 ${room.code}${watching ? '（観戦）' : ''}`}
+          avatars={room.seats.map((s) => (s.uid ? profiles[s.uid]?.avatar ?? null : null))}
+          arts={room.seats.map((s) => (s.uid ? arts[s.uid] ?? null : null))}
+          onExit={watching ? () => onExit() : exit}
+          onRestart={() => push({ state: newGame(room.config, room.seats) })}
+          {...(watching ? ({ spectate: true } as object) : {})}
+        />
+        <RoomChat live={live} messages={messages} me={me} seats={room.seats} canSend={!watching} />
+        <LiveBadges watching={watching} presence={presence} />
+        {!watching && game.phase === 'gameEnd' && (
+          <Rematch
+            room={room}
+            uid={account.id}
+            isHost={isHost}
+            presence={presence}
+            onVote={(v) => live?.track({ again: v ? room.version : null })}
+            onStart={() => push({ state: newGame(room.config, room.seats) })}
+          />
+        )}
+      </>
     );
   }
 
@@ -328,6 +422,222 @@ function RoomView({ account, initial, showGroups, onExit }: { account: Account; 
       </section>
       <button className="start alt" onClick={exit}>
         ← 部屋を出る
+      </button>
+    </main>
+  );
+}
+
+/** 部屋の Realtime チャンネル（一言・スタンプ・presence）を開く */
+function useLive(code: string, account: Account, watch: boolean) {
+  const [live, setLive] = useState<Live | null>(null);
+  const [presence, setPresence] = useState<Presence[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  useEffect(() => {
+    const l = openLive(
+      code,
+      { uid: account.id, name: account.name, watch },
+      {
+        message: (m) => setMessages((ms) => [...ms.filter((x) => Date.now() - x.at < CHAT_SHOW_MS), m]),
+        presence: setPresence,
+      },
+    );
+    setLive(l);
+    return () => {
+      l.close();
+      setLive(null);
+    };
+  }, [code, account.id, watch]);
+  return { live, presence, messages };
+}
+
+function StampFace({ id }: { id: string }) {
+  const st = STAMPS.find((x) => x.id === id);
+  if (!st) return null;
+  return (
+    <span className={`stampFace s-${st.shape} c-${st.color}`} aria-label={`スタンプ ${st.text}`}>
+      {st.text}
+    </span>
+  );
+}
+
+function bodyLabel(b: ChatBody): string {
+  return b.kind === 'phrase' ? PHRASES[b.id] : (STAMPS.find((s) => s.id === b.id)?.text ?? '');
+}
+
+/**
+ * 対局画面に重ねる、定型の一言と表情のスタンプ。送った人の席の近くに 2.5 秒出す。連打は 1.5 秒に 1 回まで。
+ * me は見ている人の席（観戦者は 0）。席の並びは Game と同じ（自分 = 下、次 = 右、向かい = 上、前 = 左）。
+ */
+export function RoomChat({ live, messages, me, seats, canSend = true }: { live: Live | null; messages: ChatMessage[]; me: number; seats: Seat[]; canSend?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [cool, setCool] = useState(false);
+  const [, setTick] = useState(0);
+  // 吹き出しを時間で消す
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const id = setTimeout(() => setTick((t) => t + 1), 300);
+    return () => clearTimeout(id);
+  });
+  const send = (b: ChatBody) => {
+    if (!live || cool) return;
+    if (!live.send(b)) return;
+    setCool(true);
+    setTimeout(() => setCool(false), CHAT_GAP_MS);
+    setOpen(false);
+  };
+  const now = Date.now();
+  // 1 人 1 つ（新しいもの）だけ出す
+  const shown = new Map<string, ChatMessage>();
+  for (const m of messages) if (now - m.at < CHAT_SHOW_MS) shown.set(m.uid, m);
+  const n = seats.length || 4;
+  return (
+    <>
+      {[...shown.values()].map((m) => {
+        const seat = seats.findIndex((s) => s.uid === m.uid);
+        if (seat < 0) return null;
+        const pos = (seat - me + n) % n;
+        return (
+          <div key={`${m.uid}:${m.at}`} className={`chatBubble p${pos}`} style={{ '--pc': SEAT_COLORS[seat] } as CSSProperties} role="status">
+            {m.body.kind === 'phrase' ? <span className="phrase">{PHRASES[m.body.id]}</span> : <StampFace id={m.body.id} />}
+            <span className="who">{seats[seat].name}</span>
+          </div>
+        );
+      })}
+      {canSend && (
+        <button className={`chatToggle ${open ? 'on' : ''}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          一言
+        </button>
+      )}
+      {canSend && open && (
+        <div className={`chatPad ${cool ? 'cool' : ''}`}>
+          <div className="phrases">
+            {PHRASES.map((p, i) => (
+              <button key={p} disabled={cool} onClick={() => send({ kind: 'phrase', id: i })}>
+                {p}
+              </button>
+            ))}
+          </div>
+          <div className="stamps">
+            {STAMPS.map((st) => (
+              <button key={st.id} disabled={cool} title={bodyLabel({ kind: 'stamp', id: st.id })} onClick={() => send({ kind: 'stamp', id: st.id })}>
+                <StampFace id={st.id} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** 観戦中の印と、観戦している人の数 */
+function LiveBadges({ watching, presence }: { watching: boolean; presence: Presence[] }) {
+  const watchers = presence.filter((p) => p.watch).length;
+  return (
+    <>
+      {watching && <span className="watchBadge">観戦中</span>}
+      {watchers > 0 && <span className="watchers">観戦 {watchers} 人</span>}
+    </>
+  );
+}
+
+/** 終局後の再戦。席に着いた人間の全員が「もう一局」を押すか、ホストが「すぐ始める」を押すと、同じ設定で新しい対局になる。 */
+function Rematch({ room, uid, isHost, presence, onVote, onStart }: { room: Room; uid: string; isHost: boolean; presence: Presence[]; onVote: (v: boolean) => void; onStart: () => void }) {
+  const humans = room.seats.filter((s) => s.uid);
+  const votes = humans.filter((s) => presence.some((p) => p.uid === s.uid && p.again === room.version)).length;
+  const mine = presence.some((p) => p.uid === uid && p.again === room.version);
+  const all = allWantAgain(room.seats, presence, room.version);
+  const started = useRef(-1);
+  // 全員そろったら、ホストが始める（version の確認があるので、二重には始まらない）
+  useEffect(() => {
+    if (!all || !isHost || started.current === room.version) return;
+    started.current = room.version;
+    onStart();
+  }, [all, isHost, room.version]);
+  // 新しい対局に入ったら票を下ろす
+  useEffect(() => () => onVote(false), []);
+  return (
+    <div className="rematchBar">
+      <button className={mine ? 'on' : ''} aria-pressed={mine} onClick={() => onVote(!mine)}>
+        もう一局
+      </button>
+      <span className="votes">
+        {votes} / {humans.length} 人
+      </span>
+      {isHost ? (
+        <button onClick={onStart}>すぐ始める</button>
+      ) : (
+        <span className="dim">全員がそろうか、ホストが始めると次の対局</span>
+      )}
+    </div>
+  );
+}
+
+/** 観戦: 部屋の番号で入り、席は取らない。操作は送れない（一言も送れない）。 */
+function WatchView({ account, initial, showGroups, onExit }: { account: Account; initial: Room; showGroups: boolean; onExit: (why?: string) => void }) {
+  const [room, setRoom] = useState(initial);
+  const [profiles, setProfiles] = useState<Record<string, Profile>>({});
+  const { live, presence, messages } = useLive(initial.code, account, true);
+  useEffect(
+    () =>
+      watchSpectate(initial.code, (r) => {
+        if (!r) return onExit('部屋が閉じられました');
+        setRoom((cur) => (r.version >= cur.version ? r : cur));
+      }),
+    [initial.code],
+  );
+  const uids = room.seats.flatMap((s) => (s.uid ? [s.uid] : [])).sort().join(',');
+  useEffect(() => {
+    if (!uids) return;
+    fetchProfiles(uids.split(','))
+      .then(setProfiles)
+      .catch(() => {});
+  }, [uids]);
+  const deck = decks[room.config.deck];
+  const [error, setError] = useState('');
+  const game = useMemo(() => {
+    try {
+      return room.state ? unpack(room.state, deck) : null;
+    } catch (e) {
+      setError(message(e));
+      return null;
+    }
+  }, [room.state, deck]);
+  if (room.status === 'playing' && game)
+    return (
+      <>
+        <Game
+          deck={deck}
+          game={game}
+          apply={() => {}}
+          me={0}
+          showGroups={showGroups}
+          drive={false}
+          canAdvance={false}
+          title={`部屋 ${room.code}（観戦）`}
+          avatars={room.seats.map((s) => (s.uid ? profiles[s.uid]?.avatar ?? null : null))}
+          onExit={() => onExit()}
+          onRestart={() => {}}
+          {...({ spectate: true } as object)}
+        />
+        <RoomChat live={live} messages={messages} me={0} seats={room.seats} canSend={false} />
+        <LiveBadges watching presence={presence} />
+      </>
+    );
+  return (
+    <main className="home online">
+      <Backdrop />
+      <h1 className="logo">観戦</h1>
+      <section>
+        <h2>部屋 {room.code}</h2>
+        <p className="dim">
+          {deck.name}・{room.config.melds} 面子・{room.config.rounds} 局
+        </p>
+        <p>対局が始まるのを待っています…（観戦は席を取らない）</p>
+        <p className="error">{error}</p>
+      </section>
+      <button className="start alt" onClick={() => onExit()}>
+        ← 戻る
       </button>
     </main>
   );
