@@ -205,3 +205,108 @@ Playwright で一時的な確認ページ（リポジトリに残さない）を
 
 ## 6. 統合担当（この仕様を書いた側）がやること
 - 便利設定の画面（対局中も開ける）、アシスト、CPU の性格の選択、1 役しばりの設定、ランキング（Supabase）、ホームの作り直し、`Game.tsx` / `App.tsx` / `Online.tsx` / `styles.css` への組み込み、全体の通し確認と公開。
+
+---
+
+# 第 3 版: 定着スタンプ・単語道場連携・デッキ追加・通信の拡張
+
+目的は変わらない: 京大工学部情報学科の現役合格。ごほうびは「遅延後に思い出せたか」にだけ払う。
+根拠: 再テストは再読より 2 日後・1 週間後の保持が高い（Roediger & Karpicke 2006, PMID 16507066）。
+参加するだけの物的報酬は内発的動機を下げる（Deci, Koestner & Ryan 1999, PMID 10589297）。
+
+## 全員の決まり（第 3 版）
+
+- 自分の持ち場のファイルだけを書く。他の持ち場は読むだけ。足りない受け口は最終報告に書く（勝手に他人のファイルを直さない）。
+- `npx tsc --noEmit` と `npx vitest run` を通す。他の担当の作業中のファイルが原因の一時的な失敗は、自分の原因でないと確かめたうえで無視してよい。
+- git の commit / push / checkout / stash / reset はしない（統合担当がまとめて行う）。
+- 見た目は Astroneer 風（平面・単色・質感なし・光彩なし・`box-shadow: 0 Npx 0 色` の厚み・M PLUS Rounded 1c）。文体は「だ・である」。絵文字は使わない。
+- 既存の export の名前と型は変えない（足すのはよい）。localStorage の既存キーは壊さない（読めること）。
+- Supabase: 共有プロジェクト `tango-dojo`（id `dhvwxjurzjrsdrfgoduh`）。単語道場の表（words, senses, cards, review_logs, settings, stars, test_runs, feedback, profiles, daily_stats）は**絶対に変更しない**。service role の鍵をクライアントに置かない。試験で作ったアカウント（名前が `mjtest-` で始まる）は必ず消す。
+- 学習内容（化学・古文・数学・物理・英語）は正確さが最優先。あやふやなものは入れない。
+
+## 先に置いた受け口（統合担当が追加済み）
+
+- `src/engine/types.ts`: `Deck.typed?`, `PlayerConfig.weak?`, `GameConfig.mode?`
+- `src/meta/index.ts`: `RewardEvent` に `stage` / `review` / `dojo`、`ProgressSnapshot`、`MetaState.stamps?`
+
+## 担当 A: 定着スタンプとスキンの解放（`src/meta/**`）
+
+コインとガチャをやめ、**定着スタンプ**だけでスキンが開くようにする。
+
+1. 通貨: `MetaState.stamps`。増えるのは `reward({t:'stage'})` と `reward({t:'dojo'})` と箱だけ。
+   - `stage`: 段階が上がるたびに `to` に応じて 1（to≤3）/ 2（to=4）/ 3（to=5）個。
+   - `dojo`: 累計値が渡る。前回の値を `ext` に覚え、増分で与える（復習の正答 10 回ごとに 1 個、定着した語 1 語ごとに 1 個。1 回の同期での上限 200）。初回の同期は基準を覚えるだけで、与えるのは定着した語 20 語ごとに 1 個まで（上限 100）。
+   - `quiz` / `round` / `game` / `drill` / `daily`: 経験値・記録・実績だけ。**コインもスタンプも 0**。実績とレベルアップの報酬も 0（表示は「達成」だけ）。
+   - 累計は `ext.stampsEarned` / `ext.stampsSpent` に持ち、`stamps = earned - spent` を常に保つ（端末間の同期で使う）。
+2. 移行: 既存の保存（`majicpie.meta.v1`）を読んだら 1 度だけ `stamps += floor(coins / 50)`、`coins = 0`、`ext.econ = 2`。持っているスキンは残す。
+3. スキンの解放（`SkinDef.unlock` を全スキンに付ける）:
+   - N / R: `{ k: 'stamp', cost }`（N 3〜6、R 10〜20）。交換で入手。
+   - SR: `{ k: 'cond', ... }` 条件解放。`ProgressSnapshot` と道場の累計から判定する。例: 「段階 3 以上が 100 枚」「化学で全員段階 4 以上の組が 5 つ」「苦手を 20 枚克服」「綴りの正解 100 回」「道場で定着 300 語」。条件は全部で 12 種類以上、SR 全部に割り当てる。
+   - SSR: `{ k: 'retest', stage: 4 | 5, count }`（7 日後 / 21 日後の再テストに合格した牌の数）。
+   - `setProgressSource(fn: () => ProgressSnapshot)` を export する（統合担当が study から渡す）。未設定なら全部 0 として扱う。
+   - `unlockState(id): { owned, can, progress: 0..1, text }` と `buy(id): boolean` と `claimable(): string[]` を export。
+   - 条件を満たした SR / SSR は自動では入らず、画面で「受け取る」を押して入手（演出つき）。
+4. 箱: `reward({t:'review'})` 20 回ごとに箱が 1 つたまる。箱は**決まった順番の中身**（スタンプ 2〜5 個、ときどき N スキン）。確率は使わない。`ext.reviews`, `ext.chests`, `ext.chestIdx`。
+5. 画面: `Gacha`（export 名はそのまま）を「ごほうび」画面に作り直す。箱を開ける（演出は既存のものを流用、`fxCharge` を使う）、交換所（スロット別・所持 / 交換できる / まだ、の絞り込み）、条件つきスキンの進み具合。`Locker` は未所持スキンに解放条件を表示。`CoinBar` はスタンプの数を出す。`Records` はコインの表記をなくす。
+6. `exportMeta(): string` / `importMeta(json: string): void`（端末間の同期用。合成の決まり: counters は大きい方、owned と achievements は和集合、`stampsEarned` / `stampsSpent` は大きい方、xp / level は大きい方、equipped は新しい側）。
+7. 試験: `src/meta/economy.test.ts`（移行、stage の加算、dojo の増分、箱の順番、交換、条件、合成）。
+
+## 担当 B: 暗記（`src/study/**`, `src/stats.ts`）
+
+1. 採点の入口を 1 つにする: `answerCard(deckId, face, ok, source: 'drill' | 'game' | 'typed'): { from: number; to: number; wasDue: boolean }`。
+   - **段階が上がるのは、期限が来ている牌か新しい牌に正解したときだけ**。期限前の牌に正解しても段階も期限も変えない（連打で稼げない）。誤答はいつでも段階 0。
+   - 上がったら `reward({t:'stage', ...})`、期限の来た牌を解いたら `reward({t:'review'})` を呼ぶ（`../meta` から import）。
+   - 今日まちがえた牌を覚える（`todayMisses(deckId): string[]`、日付が変わったら空）。
+   - `Drill` の中の採点もこれを通す。
+2. 綴りを打つ問題（`Format` に `'type'`）: `deck.typed` が true で段階 3 以上の牌に出す。意味と頭文字と文字数を見せ、綴りを打たせる。大文字小文字・前後の空白は無視。1 文字違いは「惜しい」と出して誤答にする。スマホで打ちやすい大きな入力欄、Enter で決定。`autoCapitalize="off" autoCorrect="off" spellCheck={false}`。`mix` では段階 3 以上の牌の半分ほどをこれにする。
+3. `Drill` に `faces?: string[]`（この牌だけ）と `title?: string` を足す。「今日まちがえた牌の特訓」に使う。
+4. `progress(): ProgressSnapshot`（型は `../meta` のもの）を export。`weakCleared` と `typedOk` と `reviews` は `majicpie.srs.v1` と別のキー（`majicpie.study.v2`）に数える。
+5. `exportStudy(): string` / `importStudy(json: string): void`（同期用。牌ごとに出題回数 n の大きい方を採る。stats は ok / ng それぞれ大きい方）。`src/stats.ts` の記録も含める。
+6. `dueFaces(deckId): string[]`（今日のうちに期限が来る牌）を export。
+7. 試験: `src/study/*.test.ts` に足す（期限前は上がらない、typed の判定、合成、progress）。
+
+## 担当 C1: 京大タグの英単語（`scripts/build-english.mjs`, `scripts/kyodai-groups.json`, `src/data/english.json`, `src/data/kyodai.test.ts`）
+
+単語道場の `/home/user/s70rm3892/kioxia/src/data/builtin.json` には「京大」タグの語が 1353 語あるが、概念ラベル（`sense.core`）が無いので今は牌になっていない。
+
+1. 京大タグの語を意味の近さで組に分けた `scripts/kyodai-groups.json`（`{ "組の名前": ["headword", ...] }`）を作る。組は 4〜8 語。**同じ組の語は、意味が本当に近いこと**（同義語・類義語・同じ場面で言い換えられる語）。無理に入れない。目標は 1353 語の 6 割以上、組は 150 以上。組の名前は日本語 2〜4 字の概念（例: 「曖昧」「促進」「衰退」）。他の組の名前と重ならないこと。
+2. `build-english.mjs` を、既存の概念ラベルの組に加えて上の組を読むようにする。京大の組の id は `京:` + 名前。牌は `{ face, kind, answer: 最初の sense の meaning, lv, k: 1 }`。headword が 18 字を超える語は除く。`related` の計算（見出し語の共有、名前の漢字の共有）に京大の組も入れる。出力に `kyodai: true` を組ごとに付けてよい（`FamilyDef` に無い項目は足さず、id の接頭辞で見分ける）。
+3. `node scripts/build-english.mjs /home/user/s70rm3892/kioxia/src/data/builtin.json` で `src/data/english.json` を作り直す。既存の組は変わらないこと（差分で確かめる）。
+4. 試験 `src/data/kyodai.test.ts`: 京大の組が 150 以上、各組 4〜8 語、同じ組の中で answer が重ならない、face が重ならない。
+5. `src/data/decks.ts` は統合担当が直す（報告に、京大の組の数と牌の数を書く）。
+
+## 担当 C2: 化学の拡張と新しいデッキ（`src/data/chemistry.ts`, `src/data/kobun.ts`, `src/data/math.ts`, `src/data/physics.ts`, `src/data/decks.test.ts`）
+
+`src/data/chemistry.ts` を手本に、同じ型（`Deck`）で作る。1 局に最大 22 組・各 4 牌を使うので、**各デッキは 4 牌以上の組が 32 以上**必要。組の中の牌は「同じ仲間」と説明できること。クイズは 4 択で、誤答は同じ `kind` の他の牌の `answer` から選ばれる。だから同じ `kind` には互いに紛らわしすぎず、かつ形のそろった `answer` が 8 個以上あること、同じ `kind` の中で `answer` が重ならないこと、ある牌の `answer` が別の牌の正解にもなってしまわないこと。
+
+- 化学（拡張）: 無機の沈殿と色（例: 塩化銀 → 白、硫化銅(II) → 黒）、炎色反応、気体の製法と性質、有機の官能基と反応（エステル化、けん化、銀鏡反応、ヨードホルム反応など）、構造決定の頻出の手がかり、高分子、理論の公式。既存の組は残す。
+- 古文単語 `kobun.ts`: 頻出の古文単語（現代語と意味がずれる語を優先）。組は「意味の系統」（例: 「美しい・かわいい」「つらい・苦しい」）や敬語の種類、助動詞の意味・接続。
+- 数学 `math.ts`: 公式を牌にする（face = 左辺や名前、answer = 右辺）。組は単元（三角関数の加法定理、倍角、積分の基本、数列の和、ベクトル、極限、微分、確率、複素数平面など）。表記は牌に収まる短さで、Unicode の記号を使う（√, ², π, θ, ∫, Σ）。
+- 物理 `physics.ts`: 公式と単位・法則（力学、熱、波、電磁気、原子）。
+
+内容は高校の教科書・大学入試の標準に合うこと。事実に自信が持てないものは入れない。Web で確かめてよい。
+試験 `src/data/decks.test.ts`: 全デッキについて、4 牌以上の組が 32 以上、組の中で face と answer が重ならない、同じ kind の answer が 8 個以上、`usableFamilies` を通して `createGame` が N=2,3,4 で作れる。
+`src/data/decks.ts` は統合担当が直す。
+
+## 担当 D: 通信と保存（`src/online/**` のうち account.ts / client.ts / config.ts 以外、`src/ui/Online.tsx`, `src/ui/Ranking.tsx`, `src/ui/online.css`（新規）, `supabase/migrations/**`）
+
+1. スタンプと定型文: 対局中に定型の一言（8 個ほど: 「よろしく」「ナイス」「どんまい」「はやく」「それロン?」「つよい」「もう一局」「おつかれ」）と表情のスタンプ（文字と図形で作る。絵文字は使わない）を送れる。Supabase Realtime の broadcast（部屋ごとのチャンネル）で送り、DB には書かない。送った人の席の近くに 2.5 秒出す。連打は 1.5 秒に 1 回まで。`<RoomChat room me seats />` のような部品にして `Online.tsx` の対局画面に重ねる（`Game.tsx` は触らない）。
+2. 再戦: 対局が終わったら全員に「もう一局」ボタン。人間の全員が押したら（または親が「始める」を押したら）同じ設定で新しい対局。
+3. 観戦: 満席か対局中の部屋に、合言葉（部屋の番号）で「観戦」として入れる。席は取らない。`Game` に `spectate` を渡す（統合担当が `Game.tsx` に受け口を足す。今は `{...({ spectate: true } as object)}` で渡しておく）。観戦者は操作を送れない。
+4. 週間リーグ: 表 `mj_weekly (user_id, week date, name, stage_ups int, reviews int, stamps int, games int, wins int, updated_at, primary key (user_id, week))`。RLS: 読むのはログイン済みの全員、書くのは自分の行だけ。値の範囲の check を付ける。`pushWeekly(uid, name, delta)` と `fetchWeekly(week, board, limit)`。週は月曜始まり（日本時間）。`Ranking.tsx` に「今週」のタブ（定着の段階上げ数、復習数、勝ち数）を足す。単語道場の `daily_stats`（読むだけ。`review_correct` の今週の合計）を名前つきで並べる板も足す（`profiles.name` と結合。読み取りのみ）。
+5. 端末間の保存: 表 `mj_saves (user_id primary key, meta jsonb, study jsonb, updated_at)`。RLS は自分の行だけ（select / insert / update）。大きさの check（各 1 MB まで）。`src/online/cloud.ts`: `pullSave(uid)`, `pushSave(uid, {meta, study})`。合成そのものは A の `importMeta` と B の `importStudy` がやる（まだ無ければ `../meta` / `../study` から動的に探さず、引数で関数を受け取る形にする）。
+6. 既存の全体ランキング（`mj_rank`）はそのまま。
+7. migration は `supabase/migrations/2026121000xxxx_*.sql` に置き、MCP（`mcp__Supabase__apply_migration`）で適用してよい。**新しい `mj_` の表・関数だけを作る。既存の表は変えない**。適用後に `get_advisors`（security）を見る。
+8. 2 つのブラウザでの通し試験（Playwright。`/tmp/claude-0/s/656940372152/scratchpad/online.cjs` が手本。`HTTPS_PROXY` と `proxy: { server, bypass: 'localhost' }`、`click({force:true})`）。プレビューは自分用のポート（4174）で立てる: `npm run build && npx vite preview --port 4174`。
+
+## 担当 E: エンジン（`src/engine/**`）
+
+1. 裏ドラ: 配牌の時点で `s.ura` を決めて状態に置くのをやめ、**和了った時に**その時点の乱数から決める（状態を見ても先に分からない）。`GameState.ura` は消してよい（`RoundResult.uraDora` は残す）。
+2. 苦手の役: `PlayerConfig.weak`（face の表）を使う。「苦手克服」（和了った手に苦手の牌が 3 枚以上: 加点）と「弱点制覇」（和了った手の牌が全部苦手: 倍率、tier 2）。CPU には付かない。`YAKU` に足し、説明を付ける。
+3. ロマン CPU の強さを面子の数ごとに調える（N=2 で強すぎ、N=4 で弱すぎ）。`sim.ts` で 4 人（gachi / roman / zako / gachi）を各 N で 300 局ほど回し、和了率と平均点を報告に書く。目安: roman の和了率は gachi の 0.6〜0.9 倍、平均の和了点は gachi の 1.5 倍以上。
+4. 協力戦 `cfg.mode === 'coop'`: 全員が 1 つの組。誰かが和了れば組の得点。仲間の捨て牌へのロンは無し（ポンは可）。点のやりとりは無く、和了の点を `GameState.team: { score: number; target: number; lives: number }` に足す。クイズの誤答 1 回で lives が 1 減り（1 局 5 つ）、0 で流局。`rounds` 局で `target`（= 8000 × rounds）に届けば成功。`RoundResult.coop?: { score, target, cleared }`。CPU の仲間も同じ決まり。versus の動きは変えない。
+5. 試験を足す（裏ドラが配牌時に状態に無い、苦手の役、協力戦の流れ、既存の 71 件が通る）。
+
+## 統合担当
+
+`src/App.tsx`, `src/ui/Game.tsx`, `src/ui/Textbook.tsx`, `src/ui/PrefsPanel.tsx`, `src/settings.ts`, `src/styles.css`, `src/data/decks.ts`, `src/dojo/**`（単語道場の進捗の読み取り）, `src/sleep.ts`（1 日の対局の上限と夜の知らせ）, PWA, 分割読み込み, 各担当の受け口の接続、通し試験、公開。

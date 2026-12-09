@@ -151,6 +151,10 @@ export function reward(ev: RewardEvent): RewardResult {
       xp = 4 * ev.correct + 10;
       break;
     }
+    case 'stage':
+    case 'review':
+    case 'dojo':
+      break;
     case 'daily': {
       const d = today();
       if (s.lastDaily === d) return { coins: 0, xp: 0, levelUp: null, achievements: [] };

@@ -24,6 +24,8 @@ export interface Deck {
   /** クイズの既定の問い */
   prompt: string;
   families: FamilyDef[];
+  /** true: face が半角英字の綴りで、覚えた牌は「綴りを打つ」問題にできる */
+  typed?: boolean;
 }
 
 export interface Tile {
@@ -43,6 +45,8 @@ export interface PlayerConfig {
   skill: number;
   /** CPU の性格。無指定は 'gachi' */
   style?: CpuStyle;
+  /** この人の苦手な牌の表（face）。苦手の役に使う。多くても 60 個 */
+  weak?: string[];
 }
 
 export interface GameConfig {
@@ -54,6 +58,8 @@ export interface GameConfig {
   startScore?: number;
   /** true: 「和了」「ドラ」「裏ドラ」以外の役が 1 つ以上ないと和了れない。無指定は true */
   shibari?: boolean;
+  /** 'coop': 全員が 1 つの組として山に挑む協力戦。無指定は 'versus' */
+  mode?: 'versus' | 'coop';
 }
 
 export interface Player {
