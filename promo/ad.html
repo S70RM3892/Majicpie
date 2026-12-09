@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="../node_modules/@fontsource/m-plus-rounded-1c/500.css" />
+<link rel="stylesheet" href="../node_modules/@fontsource/m-plus-rounded-1c/800.css" />
+<style>
+  :root { --ink: #27304d; --paper: #f6efdc; --edge: #cdbf9b; --orange: #f08a24; --orange2: #c96a10; --teal: #2fa397; --teal2: #1f7d74; --purple: #6a55b8; --sky: #5565c0; --yellow: #f4c531; --coral: #e2574c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: 'M PLUS Rounded 1c', sans-serif; font-weight: 800; color: #fff; }
+  .ad { position: relative; overflow: hidden; background: var(--sky); }
+  /* 背景: 単色の面だけで作る空と山 */
+  .ad::before { content: ''; position: absolute; inset: 0; background: linear-gradient(#5262bd 0 46%, #7f73c7 46% 72%, #2fa397 72% 100%); }
+  .planet { position: absolute; border-radius: 50%; background: #f3cfa5; }
+  .planet::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #e9b98a; clip-path: polygon(52% 0, 100% 0, 100% 100%, 30% 100%); }
+  .ridge { position: absolute; left: -5%; right: -5%; bottom: 0; background: #3bb3a5; clip-path: polygon(0 55%, 12% 30%, 24% 52%, 38% 18%, 52% 48%, 66% 22%, 80% 50%, 92% 28%, 100% 46%, 100% 100%, 0 100%); }
+  .ridge.b { background: #238a80; clip-path: polygon(0 70%, 15% 52%, 30% 74%, 46% 48%, 60% 72%, 76% 50%, 90% 70%, 100% 58%, 100% 100%, 0 100%); }
+  .in { position: absolute; inset: 0; }
+  .logo { display: flex; align-items: center; gap: 16px; font-size: 44px; letter-spacing: 1px; }
+  .logo .t { display: inline-flex; gap: 6px; }
+  .logo .t i { font-style: normal; width: 46px; height: 58px; display: grid; place-items: center; border-radius: 9px; background: var(--paper); box-shadow: 0 6px 0 var(--orange); font-size: 30px; color: var(--ink); }
+  .logo .t i:nth-child(2) { color: #c5402d; } .logo .t i:nth-child(3) { color: #1e7a52; }
+  h1 { margin: 0; line-height: 1.16; letter-spacing: 1px; }
+  h1 em { font-style: normal; color: var(--yellow); }
+  .dojo { background: var(--paper); color: var(--ink); border-radius: 22px; box-shadow: 0 9px 0 var(--edge); }
+  .dojo .tag { display: inline-block; padding: 3px 14px; border-radius: 999px; background: var(--coral); color: #fff; }
+  .dojo b { color: var(--orange2); }
+  .dojo p { margin: 0; font-weight: 500; line-height: 1.55; }
+  .dojo p strong { font-weight: 800; }
+  .chips { display: flex; flex-wrap: wrap; }
+  .chips span { background: var(--ink); border-radius: 14px; box-shadow: 0 6px 0 #161c33; white-space: nowrap; }
+  .chips span b { color: var(--yellow); }
+  .shot { position: absolute; border-radius: 26px; overflow: hidden; border: 8px solid var(--paper); box-shadow: 0 14px 0 var(--edge), 0 26px 0 #0000002e; background: var(--teal); }
+  .shot img { display: block; width: 100%; }
+  .url { background: var(--orange); border-radius: 999px; box-shadow: 0 7px 0 var(--orange2); display: inline-block; white-space: nowrap; }
+  .free { font-weight: 500; opacity: 0.95; }
+
+  /* 横長 1200×675 */
+  .wide { width: 1200px; height: 675px; }
+  .wide .planet { width: 300px; height: 300px; right: -70px; top: -90px; }
+  .wide .ridge { height: 250px; } .wide .ridge.b { height: 170px; }
+  .wide .logo { position: absolute; left: 44px; top: 30px; }
+  .wide h1 { position: absolute; left: 44px; top: 112px; font-size: 62px; }
+  .wide .dojo { position: absolute; left: 44px; top: 284px; width: 500px; padding: 16px 20px 18px; }
+  .wide .dojo .tag { font-size: 17px; margin-bottom: 8px; }
+  .wide .dojo h2 { margin: 0 0 6px; font-size: 25px; line-height: 1.3; }
+  .wide .dojo p { font-size: 17.5px; }
+  .wide .chips { position: absolute; left: 44px; top: 484px; width: 520px; gap: 12px 10px; }
+  .wide .chips span { padding: 7px 14px; font-size: 17px; }
+  .wide .shot { right: 36px; top: 150px; width: 596px; transform: rotate(2deg); }
+  .wide .url { position: absolute; left: 44px; bottom: 26px; padding: 10px 26px; font-size: 23px; }
+  .wide .free { position: absolute; left: 470px; bottom: 38px; font-size: 17px; }
+
+  /* 正方形 1080×1080 */
+  .sq { width: 1080px; height: 1080px; margin-top: 40px; }
+  .sq .planet { width: 320px; height: 320px; right: -80px; top: -100px; }
+  .sq .ridge { height: 380px; } .sq .ridge.b { height: 250px; }
+  .sq .logo { position: absolute; left: 50px; top: 36px; font-size: 50px; }
+  .sq h1 { position: absolute; left: 50px; top: 116px; font-size: 70px; }
+  .sq .shot { left: 50px; right: 50px; top: 306px; height: 388px; transform: rotate(-1.2deg); }
+  .sq .shot img { height: 100%; object-fit: cover; object-position: top; }
+  .sq .dojo { position: absolute; left: 50px; right: 50px; top: 748px; padding: 16px 24px 18px; }
+  .sq .dojo .tag { font-size: 19px; margin-bottom: 6px; }
+  .sq .dojo h2 { margin: 0 0 4px; font-size: 31px; line-height: 1.3; }
+  .sq .dojo p { font-size: 20.5px; }
+  .sq .chips { position: absolute; left: 50px; right: 40px; top: 928px; gap: 10px; flex-wrap: nowrap; }
+  .sq .chips span { padding: 7px 12px; font-size: 18px; }
+  .sq .url { position: absolute; left: 50px; bottom: 24px; padding: 9px 26px; font-size: 24px; }
+  .sq .free { position: absolute; right: 50px; bottom: 36px; font-size: 19px; }
+</style>
+</head>
+<body>
+<!-- 横長 -->
+<div class="ad wide" id="wide">
+  <div class="planet"></div><div class="ridge"></div><div class="ridge b"></div>
+  <div class="in">
+    <div class="logo">Majicpie <span class="t"><i>受</i><i>験</i><i>麻</i><i>雀</i></span></div>
+    <h1>覚えた単語が、<br /><em>役</em>になる。</h1>
+    <div class="dojo">
+      <span class="tag">単語道場と連携</span>
+      <h2>道場と<b>同じ名前・同じ合言葉</b>で入れる</h2>
+      <p>道場の復習がスキンに変わる。<strong>期限の来た語</strong>は卓に出て、対局がそのまま復習になる。</p>
+    </div>
+    <div class="chips">
+      <span>京大単語 <b>778</b> 牌</span>
+      <span>英・化・古・数・物 <b>7</b> デッキ</span>
+      <span>友達と通信対戦・協力戦</span>
+      <span>スキンは<b>暗記でしか</b>開かない</span>
+    </div>
+    <div class="shot"><img src="shot-table.png" alt="" /></div>
+    <span class="url">s70rm3892.github.io/Majicpie</span>
+    <span class="free">ブラウザで遊べる・無料・1 日 3 局、23 時で閉店</span>
+  </div>
+</div>
+<!-- 正方形 -->
+<div class="ad sq" id="sq">
+  <div class="planet"></div><div class="ridge"></div><div class="ridge b"></div>
+  <div class="in">
+    <div class="logo">Majicpie <span class="t"><i>受</i><i>験</i><i>麻</i><i>雀</i></span></div>
+    <h1>覚えた単語が、<br /><em>役</em>になる。</h1>
+    <div class="shot"><img src="shot-table.png" alt="" /></div>
+    <div class="dojo">
+      <span class="tag">単語道場と連携</span>
+      <h2>道場と<b>同じ名前・同じ合言葉</b>で入れる</h2>
+      <p>道場の復習がスキンに変わる。<strong>期限の来た語</strong>は卓に出て、対局がそのまま復習になる。</p>
+    </div>
+    <div class="chips">
+      <span>京大単語 <b>778</b> 牌</span>
+      <span>英・化・古・数・物 <b>7</b> デッキ</span>
+      <span>友達と通信対戦・協力戦</span>
+      <span>スキンは<b>暗記でしか</b>開かない</span>
+    </div>
+    <span class="url">s70rm3892.github.io/Majicpie</span>
+    <span class="free">ブラウザで遊べる・無料・1 日 3 局、23 時で閉店</span>
+  </div>
+</div>
+</body>
+</html>
