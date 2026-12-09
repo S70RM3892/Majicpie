@@ -46,8 +46,8 @@ const D = {
   nankan: d('難関', 1000, 0, 'C1 以上の語を含めて和了る'),
   joushou: d('常勝', 1500, 1, 'この対局で 3 回目以上の和了'),
 
-  isshoku: d('一色', 2000, 2, '全部の牌の刻印が同じ色', 2),
-  doumon: d('同紋', 2000, 2, '全部の牌の刻印が同じ形', 2),
+  isshoku: d('一色', 2000, 2, '全部の牌の刻印が同じ色（面子 2 つの手では倍率なしの 3000 点）', 2),
+  doumon: d('同紋', 2000, 2, '全部の牌の刻印が同じ形（面子 2 つの手では倍率なしの 3000 点）', 2),
   kind: d('品詞一色', 2000, 2, '全部の牌が同じ種類（名詞だけ・動詞だけ・名称だけ…）', 2),
   nango: d('難語', 2000, 2, '全部の牌が B2 以上の語', 2),
   kiso: d('基礎', 2000, 2, '全部の牌が A1・A2 の語', 2),
@@ -66,7 +66,7 @@ const D = {
 } satisfies Record<string, Def>;
 
 /** 役の一覧（教科書用）。tier の順に並ぶ。 */
-export const YAKU: Yaku[] = Object.values(D);
+export const YAKU: Yaku[] = Object.values(D).sort((a, b) => a.tier - b.tier);
 
 const KIND_NAMES: Record<string, string> = { 名: '名詞', 動: '動詞', 形: '形容詞', 副: '副詞', 前: '前置詞', 句: '熟語', 接: '接続詞', 他: 'その他' };
 const HARD = new Set(['B2', 'C1', 'C2']);

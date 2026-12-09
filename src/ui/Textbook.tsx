@@ -172,7 +172,7 @@ export function Textbook({ deckKey, melds, onExit, yaku }: { deckKey: DeckKey; m
             <b>やり方</b>: 「リーチ」を押すと、捨てれば聴牌になる牌が光る。その 1 枚を捨てると宣言になり、1000 点（リーチ棒）を場に出す。
           </li>
           <li>
-            <b>得</b>: 和了れば +1000 点。次の自分のツモまでに和了れば「一発」でさらに +500 点。
+            <b>得</b>: 和了れば「リーチ」+1000 点。次の自分のツモまでに和了れば「一発」でさらに +1000 点。裏ドラもめくれる。
           </li>
           <li>
             <b>損</b>: 以後は手を変えられない。和了牌以外は自動でツモ切りになり、ポンもできない。他人に和了られると、出したリーチ棒はその人のものになる。
@@ -182,46 +182,13 @@ export function Textbook({ deckKey, melds, onExit, yaku }: { deckKey: DeckKey; m
         </ul>
 
         <h2>6. 点</h2>
-        <table className="weak">
-          <tbody>
-            <tr>
-              <th>和了</th>
-              <td>1000</td>
-              <td className="dim">必ず付く</td>
-            </tr>
-            <tr>
-              <th>門前</th>
-              <td>1000</td>
-              <td className="dim">ポンを 1 度もしない</td>
-            </tr>
-            <tr>
-              <th>リーチ</th>
-              <td>1000</td>
-              <td className="dim">宣言して和了</td>
-            </tr>
-            <tr>
-              <th>一発</th>
-              <td>500</td>
-              <td className="dim">リーチ後、次の自分のツモまでに和了</td>
-            </tr>
-            <tr>
-              <th>ツモ</th>
-              <td>500</td>
-              <td className="dim">自分で引いて和了。3 人から分けて取る</td>
-            </tr>
-            <tr>
-              <th>全問正解</th>
-              <td>500</td>
-              <td className="dim">その局で 1 問も間違えない</td>
-            </tr>
-            <tr>
-              <th>速攻</th>
-              <td>500</td>
-              <td className="dim">{1 + 2 * melds} 巡目までに和了</td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="dim">最高は 5000 点（＋場のリーチ棒）。ロンは捨てた 1 人が全額を払う。結局、いちばん効くのは「全部の牌を読めること」だ。下の一覧で覚える。</p>
+        <ul className="rules">
+          <li>点 = 役の点の合計 × 倍率の役。役の一覧はこのページの上にある。</li>
+          <li>1 役しばり: 「和了」「ドラ」「裏ドラ」以外の役が 1 つ無いと和了れない。門前・ツモ・リーチ・全問正解・刻印の役などで満たす。</li>
+          <li>ドラ: 局ごとに 1 つの組がドラになる（卓の中央に出る）。その組の牌 1 枚につき +500。リーチして和了ると裏ドラもめくれる。</li>
+          <li>ロンは捨てた 1 人が全額を払う。ツモは 3 人で分けて払う。</li>
+          <li>結局、いちばん効くのは「全部の牌を読めること」だ。正解を続けるだけで付く役が多い。下の一覧と特訓で覚える。</li>
+        </ul>
       </section>
 
       <section>

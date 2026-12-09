@@ -78,7 +78,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outli
 .profile .avatar { --av: 88px; --pc: var(--orange); }
 .profile .fields { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 34px; }
 .profile .row { display: flex; gap: 10px; flex-wrap: wrap; }
-input[type='text'], .online input { font: inherit; font-weight: 800; padding: 10px 14px; border-radius: 12px; border: 3px solid var(--paper2); background: #fff; color: var(--ink); width: 100%; }
+input[type='text'], .online input, .login input { font: inherit; font-weight: 800; padding: 10px 14px; border-radius: 12px; border: 3px solid var(--paper2); background: #fff; color: var(--ink); width: 100%; }
 input:focus { border-color: var(--ink); outline: none; }
 label.file { display: inline-block; border-radius: 12px; padding: 8px 16px; cursor: pointer; font-weight: 800; color: #fff; background: var(--purple); box-shadow: 0 4px 0 #5a4491; }
 label.file input { display: none; }
@@ -564,3 +564,19 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
 
 .comboSlot { position: fixed; right: 10px; top: 40px; z-index: 29; pointer-events: none; }
 @media (max-height: 500px) { .comboSlot { top: 32px; transform: scale(0.7); transform-origin: 100% 0; } }
+
+/* ── ドラ ───────────────────────── */
+.tile.dora::before { content: 'ド'; position: absolute; top: -8px; left: -5px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; font-size: 11px; font-weight: 800; color: #fff; background: var(--coral); box-shadow: 0 2px 0 #00000030; text-shadow: none; z-index: 1; }
+.tile.small.dora::before { width: 13px; height: 13px; font-size: 8px; top: -5px; left: -3px; border-radius: 4px; }
+.tile.small.mini.dora::before { content: ''; width: 8px; height: 8px; border-radius: 50%; top: -3px; left: -2px; }
+.console .doraLine { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800; color: #fff; white-space: nowrap; }
+.console .doraLine .emblem { height: 10px; width: auto; padding: 2px 4px; box-sizing: content-box; border-radius: 4px; background: var(--ivory); }
+@media (max-height: 500px) {
+  .tile.dora::before { width: 14px; height: 14px; font-size: 8px; top: -5px; left: -3px; }
+  .console .doraLine { font-size: 9.5px; }
+  .console .doraLine .emblem { height: 8px; }
+}
+
+/* 札（問題・結果）が出ている間は、教科書と設定のボタンを札の下にする */
+.bookBtn, .gearBtn { z-index: 20; }
+@media (max-height: 500px) { .result h2 { padding-left: 84px; } }

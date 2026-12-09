@@ -1,7 +1,8 @@
 import { emblemOf } from './emblem';
 import { bestDiscards, canTsumo, pendingPlayer, playerDistance, riichiDiscards, turnLimit, winPreview } from './game';
-import { famCounts, handDistance } from './hand';
+import { famCounts, handDistance, waits } from './hand';
 import type { Action, CpuStyle, GameState } from './types';
+import { evaluate, hasRealYaku } from './yaku';
 
 /** ロマン型が見逃す安い和了の上限 */
 const ROMAN_CHEAP = 7000;
@@ -33,6 +34,17 @@ function targetInk(s: GameState, player: number): { ink: number; share: number }
   return { ink, share: n[ink] / all.length };
 }
 
+/** 聴牌の手 rest で、ロンでも役が付く待ちがあるか（1 役しばり用） */
+function ronHasYaku(s: GameState, player: number, rest: number[]): boolean {
+  const tiles = s.ctx.tiles;
+  const need = s.cfg.melds - s.players[player].melds.length;
+  const view: GameState = { ...s, players: s.players.map((q, i) => (i === player ? { ...q, hand: rest } : q)) };
+  return waits(rest, tiles, need, s.ctx.families.length).some((fam) => {
+    const t = tiles.find((x) => x.fam === fam && !rest.includes(x.id));
+    return t !== undefined && hasRealYaku(evaluate(view, player, 'ron', t.id));
+  });
+}
+
 /** 捨てたあとの不足枚数に、性格ごとの「残したい牌」の重みを足した値が最小の牌 */
 function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: () => number): number {
   const p = s.players[player];
@@ -60,6 +72,8 @@ function chooseDiscard(s: GameState, player: number, style: CpuStyle, random: ()
       tiles,
       need,
     );
+    // ガチ: しばりで役が無い聴牌（ツモ以外で和了れない）を避ける
+    if (style === 'gachi' && v === 1 && s.cfg.shibari !== false && !ronHasYaku(s, player, p.hand.filter((x) => x !== t))) v += 0.5;
     if (emblemOf(fam).ink === ink) v += inkWeight;
     if (fam === s.dora) v += doraWeight;
     if ((faces.get(tiles[t].def.face) ?? 0) >= 2) v += 0.02;

@@ -496,3 +496,24 @@ describe('CPU の性格', () => {
     expect(avg('gachi')).toBeLessThan(avg('zako'));
   }, 60000);
 });
+
+// 大きな集計: SIM_GAMES=50 npx vitest run src/engine -t 大きな集計 --silent=false（既定では動かさない）
+const simEnv = ((globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}) as Record<string, string | undefined>;
+const SIM_GAMES = Number(simEnv.SIM_GAMES ?? 0);
+describe.skipIf(!SIM_GAMES)('大きな集計', () => {
+  const combos: CpuStyle[][] = [
+    ['gachi', 'gachi', 'gachi', 'gachi'],
+    ['roman', 'roman', 'roman', 'roman'],
+    ['zako', 'zako', 'zako', 'zako'],
+    ['gachi', 'roman', 'zako', 'gachi'],
+    ['roman', 'roman', 'zako', 'gachi'],
+  ];
+  it.each(['english', 'chemistry'] as const)('%s', (key) => {
+    for (const melds of [2, 3, 4])
+      for (const styles of combos) {
+        const st = simulate(decks[key], { melds, styles, games: SIM_GAMES });
+        console.log(`== ${key} melds=${melds} ${styles.join(',')}\n${summarize(st)}`);
+        console.log(JSON.stringify(Object.entries(st.yaku).sort((a, b) => b[1] - a[1])));
+      }
+  }, 900000);
+});

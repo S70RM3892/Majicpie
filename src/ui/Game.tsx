@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Backdrop } from './Backdrop';
 import { cpuAction, timeoutAction } from '../engine/ai';
 import { decks, type DeckKey } from '../data/decks';
-import { bestDiscards, canTsumo, pendingPlayer, playerDistance, riichiDiscards } from '../engine/game';
+import { emblemOf } from '../engine/emblem';
+import { bestDiscards, canTsumo, pendingPlayer, playerDistance, riichiDiscards, winPreview } from '../engine/game';
 import { waits } from '../engine/hand';
 import type { Action, Deck, GameEvent, GameState, RoundResult, Tile, TileDef } from '../engine/types';
 import { Banner, Combo, fx, YakuReveal } from '../fx';
@@ -57,10 +58,8 @@ const INKS = ['#c5402d', '#1e7a52', '#28407c'];
 const SAFE_INKS = ['#d55e00', '#1b1f2a', '#0072b2'];
 function Emblem({ fam }: { fam: number }) {
   const safe = usePrefs().colorSafe;
-  const shape = fam % 3;
-  const k = Math.floor(fam / 3) % 3;
+  const { shape, ink: k, count: n } = emblemOf(fam);
   const ink = (safe ? SAFE_INKS : INKS)[k];
-  const n = (Math.floor(fam / 9) % 3) + 1;
   const hollow = safe && k === 1;
   const paint = hollow ? { fill: '#f8f2e2', stroke: ink, strokeWidth: 1.8 } : { fill: ink };
   return (
@@ -104,6 +103,7 @@ function TileView({
   reach,
   hinted,
   meaning,
+  dora,
   selected,
   marked,
   onClick,
@@ -118,10 +118,11 @@ function TileView({
   reach?: boolean;
   hinted?: boolean;
   meaning?: boolean;
+  dora?: boolean;
   onClick?: () => void;
 }) {
   const len = tile.def.face.length;
-  const cls = ['tile', small && 'small', mini && 'mini', reach && 'reach', hinted && 'hinted', selected && 'selected', marked && 'marked', /^[\x20-\x7e]+$/.test(tile.def.face) ? (len > 11 ? 'xlong' : len > 9 ? 'long' : len > 7 ? 'mid' : '') : len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
+  const cls = ['tile', small && 'small', mini && 'mini', reach && 'reach', hinted && 'hinted', dora && 'dora', selected && 'selected', marked && 'marked', /^[\x20-\x7e]+$/.test(tile.def.face) ? (len > 11 ? 'xlong' : len > 9 ? 'long' : len > 7 ? 'mid' : '') : len > 12 ? 'xlong' : len > 7 ? 'long' : ''].filter(Boolean).join(' ');
   return (
     <button className={cls} onClick={onClick} disabled={!onClick}>
       {showGroup && <Emblem fam={tile.fam} />}
@@ -348,6 +349,27 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
     const id = setTimeout(() => applyRef.current({ type: 'discard', player: ME, tile: autoDiscard }), 900);
     return () => clearTimeout(id);
   }, [autoDiscard]);
+  // 和了の形なのに役が無い（1 役しばり）ときは、その旨を出す
+  const tsumoView = myAct && game.drawn !== null ? winPreview(game, ME, game.drawn, 'tsumo') : null;
+  const ronView = myClaim?.type === 'ron' ? winPreview(game, ME, game.lastDiscard!.tile, 'ron') : null;
+  const noYaku = tsumoView !== null && !tsumoView.ok && tsumoView.yaku.length > 0;
+  const winView = tsumoView?.ok ? tsumoView : ronView?.ok ? ronView : null;
+  // 設定で、和了れるときは自動で和了る
+  const autoWin = prefs.autoWin && winView !== null ? (tsumoView?.ok ? 'tsumo' : 'ron') : null;
+  useEffect(() => {
+    if (!autoWin) return;
+    const id = setTimeout(() => applyRef.current(autoWin === 'tsumo' ? { type: 'tsumo', player: ME } : { type: 'claim', player: ME }), 500);
+    return () => clearTimeout(id);
+  }, [autoWin, game]);
+  // 聴牌した瞬間に知らせる
+  const wasTenpai = useRef(false);
+  useEffect(() => {
+    if (tenpai && !wasTenpai.current && game.phase !== 'roundEnd') {
+      setBanner({ kind: 'tenpai', text: '聴牌', sub: waitLabels.join('・') || undefined, key: Date.now() });
+      fx('tenpai');
+    }
+    wasTenpai.current = tenpai;
+  }, [tenpai]);
   const tapTile = (t: number) => {
     if (reaching) {
       if (reachTiles.includes(t)) apply({ type: 'discard', player: ME, tile: t, riichi: true });
@@ -364,7 +386,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   // アシスト: 和了に一番近づく捨て牌に印を付ける
   const hintTiles = prefs.assist !== 'off' && myAct && !inRiichi && !reaching && !canTsumo(game, ME) ? bestDiscards(game, ME) : [];
   const view = (t: number, opts: { small?: boolean; mini?: boolean; reach?: boolean; hinted?: boolean; meaning?: boolean; onClick?: () => void; marked?: boolean } = {}) => (
-    <TileView key={t} tile={tiles[t]} families={families} showGroup={showGroups} selected={selected === t} {...opts} />
+    <TileView key={t} tile={tiles[t]} families={families} showGroup={showGroups} selected={selected === t} dora={tiles[t].fam === game.dora} {...opts} />
   );
 
   // 勝った人の一枚絵を見せてから、結果を出す
@@ -502,6 +524,11 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
               {title && `${title}・`}
               {deck.name}
             </span>
+            {game.dora !== undefined && (
+              <span className="doraLine">
+                ドラ <Emblem fam={game.dora} /> {showGroups && families[game.dora]?.label}
+              </span>
+            )}
             {game.pot > 0 && (
               <span className="pot">
                 <i className="stick" />
@@ -540,6 +567,12 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
                   {showGroups && <span className="chip">{families[sel.fam].label}</span>}
                   {myAct && !inRiichi && <span className="dim">もう一度押すと捨てる</span>}
                 </>
+              ) : winView && prefs.assist === 'full' ? (
+                <span className="hint">
+                  和了れる: {winView.yaku.map((y) => y.name).join('・')}　計 {winView.total.toLocaleString()} 点
+                </span>
+              ) : noYaku ? (
+                <span className="hint">和了の形だが役が無い（1 役しばり）。リーチするか、役が付く形に変える</span>
               ) : autoDiscard !== null ? (
                 <span className="hint">和了牌ではないのでツモ切り</span>
               ) : myAct ? (

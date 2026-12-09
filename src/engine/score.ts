@@ -1,7 +1,8 @@
 import type { GameState, Yaku } from './types';
 import { evaluate, maxTier, yakuTotal } from './yaku';
 
-export const RIICHI_BONUS = 1500;
+/** リーチの役の点（yaku.ts の「リーチ」と同じ） */
+export const RIICHI_BONUS = 1000;
 /** リーチの宣言で場に出す点 */
 export const RIICHI_COST = 1000;
 
