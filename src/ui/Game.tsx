@@ -49,7 +49,7 @@ interface Feedback {
 }
 
 type Families = GameState['ctx']['families'];
-const POSITIONS = ['bottom', 'right', 'top', 'left'] as const;
+import { SEAT_COLORS, sidesFor } from './seating';
 
 // 最後に押した場所。正解・誤答・選択の演出を、押した指の下から出す
 const lastTap = { x: 0, y: 0, at: -1e9 };
@@ -66,7 +66,6 @@ function tapAt(fallback: Element | null | undefined): { x?: number; y?: number }
 const PURPOSE = { draw: 'ツモ', pon: 'ポン', ron: 'ロン' } as const;
 const CUTIN_MS = 3000;
 /** 席の色（東から順に） */
-const SEAT_COLORS = ['#f08a2e', '#2ea69a', '#7d63b8', '#f2c230'];
 
 /** 牌の上に彫る組の印。筒子の丸・索子の竹・菱の 3 種を、麻雀牌の 3 色（赤・緑・紺）と 1〜3 個の数で描き分ける。 */
 const INKS = ['#c5402d', '#1e7a52', '#28407c'];
@@ -253,10 +252,14 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const prevPhase = useRef(game.phase);
   const rootRef = useRef<HTMLDivElement>(null);
   // 演出を出す場所: その人の席・副露・いま捨てた牌
-  const posOf = (p: number) => POSITIONS[(p - ME + game.players.length) % game.players.length];
-  const seatEl = (p: number) => rootRef.current?.querySelector(p === ME ? '.seat.me .portrait' : `.seat.${posOf(p)} .portrait`);
-  const meldEl = (p: number) => rootRef.current?.querySelector(p === ME ? '.mine .melds > :last-child' : `.seat.${posOf(p)} .melds > :last-child`);
-  const riverEl = (p: number) => rootRef.current?.querySelector(`.river.${posOf(p)} .fulls > :last-child`) ?? seatEl(p);
+  const nPlayers = game.players.length;
+  /** 5 人以上の大卓: 1 つの辺に何人も並ぶので、席と河を小さく畳む */
+  const big = nPlayers > 4;
+  const sides = sidesFor(nPlayers);
+  const posOf = (p: number) => sides[(p - ME + nPlayers) % nPlayers];
+  const seatEl = (p: number) => rootRef.current?.querySelector(`.seat[data-p="${p}"] .portrait`);
+  const meldEl = (p: number) => rootRef.current?.querySelector(p === ME ? '.mine .melds > :last-child' : `.seat[data-p="${p}"] .melds > :last-child`);
+  const riverEl = (p: number) => rootRef.current?.querySelector(`.river[data-p="${p}"] .fulls > :last-child`) ?? seatEl(p);
   const applyRef = useRef(apply);
   applyRef.current = apply;
 
@@ -283,7 +286,7 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           const to = fxAt(meldEl(e.p) ?? seatEl(e.p));
           // 取った牌が置いてあった河から、粒が席へ飛ぶ
           const taken = game.lastDiscard && game.lastDiscard.player !== e.p ? game.lastDiscard.player : null;
-          const from = taken === null ? {} : fxAt(rootRef.current?.querySelector(`.river.${posOf(taken)}`));
+          const from = taken === null ? {} : fxAt(rootRef.current?.querySelector(`.river[data-p="${taken}"]`));
           fx('pon', { ...to, fromX: from.x, fromY: from.y, power: mine ? 1 : 0.5 });
         }
         if (e.t === 'miss') setCallout({ p: e.p, text: 'ミス', bad: true, key: Date.now() });
@@ -467,6 +470,8 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   const ranking = game.phase === 'gameEnd' ? game.players.map((p, i) => ({ i, score: p.score })).sort((a, b) => b.score - a.score) : null;
 
   const at = (k: number) => (ME + k) % game.players.length;
+  /** その辺に座る他家（手番の順） */
+  const others = (side: string) => sides.flatMap((sd, k) => (k > 0 && sd === side ? [at(k)] : []));
   const melds = (i: number, mini: boolean) =>
     game.players[i].melds.length > 0 && (
       <div className="melds">
@@ -494,30 +499,41 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
       </span>
     );
   const seat = (i: number, pos: string) => (
-    <div className={`seat ${pos} ${pending === i ? 'active' : ''}`} style={{ '--pc': SEAT_COLORS[i] } as CSSProperties}>
+    <div key={i} data-p={i} className={`seat ${pos} ${pending === i ? 'active' : ''}`} style={{ '--pc': SEAT_COLORS[i] } as CSSProperties}>
       <div className="portrait">
         <Avatar src={avatars?.[i]} name={names[i]} cpu={cfg.players[i].isCpu} />
         {bubble(i)}
       </div>
       {nameplate(i)}
-      <div className="backs">
-        {game.players[i].hand.map((t) => (
-          <i key={t} />
-        ))}
-      </div>
-      {melds(i, pos !== 'top' || compact)}
+      {big ? (
+        <span className="cnt">手牌 {game.players[i].hand.length}</span>
+      ) : (
+        <div className="backs">
+          {game.players[i].hand.map((t) => (
+            <i key={t} />
+          ))}
+        </div>
+      )}
+      {melds(i, big || pos !== 'top' || compact)}
     </div>
   );
   // 河: 新しい牌は文字つきで、古い牌は刻印だけの小さな牌に畳む。どの牌も押せば全文が見える。
   const river = (i: number, pos: string) => {
     const side = pos === 'left' || pos === 'right';
-    const full = side ? (compact ? 3 : 6) : compact ? 4 : 6;
+    // 大卓の他家の河は、新しい 2 枚だけ文字つきで見せる
+    const full = big && i !== ME ? 2 : side ? (compact ? 3 : 6) : compact ? 4 : 6;
     const all = game.players[i].discards;
     const old = all.slice(0, Math.max(0, all.length - full));
     const opts = (t: number) => ({ small: true, reach: game.players[i].riichiTile === t, onClick: () => setPeek(t) });
     return (
-      <div className={`river ${pos}`}>
-        {old.length > 0 && <div className="minis">{old.map((t) => view(t, { ...opts(t), mini: true }))}</div>}
+      <div key={i} data-p={i} className={`river ${pos}`} style={{ '--pc': SEAT_COLORS[i] } as CSSProperties}>
+        {old.length > 0 && (
+          <div className="minis">
+            {/* 大卓の他家は、古い牌を新しい 6 枚だけ見せる（残りは枚数） */}
+            {big && i !== ME && old.length > 6 && <span className="more">+{old.length - 6}</span>}
+            {(big && i !== ME ? old.slice(-6) : old).map((t) => view(t, { ...opts(t), mini: true }))}
+          </div>
+        )}
         <div className="fulls">{all.slice(old.length).map((t) => view(t, { ...opts(t), marked: game.lastDiscard?.tile === t && game.phase === 'claim' }))}</div>
       </div>
     );
@@ -537,22 +553,42 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
   );
 
   return (
-    <div ref={rootRef} className={`table deck-${deck.id}${spectate ? ' spectating' : ''}`}>
+    <div ref={rootRef} className={`table deck-${deck.id}${spectate ? ' spectating' : ''}${big ? ` big n${nPlayers}` : ''}`}>
       {spectate && <div className="watchTag">観戦中</div>}
       <Backdrop />
       <button className="quit" onClick={onExit}>
         ← やめる
       </button>
-      {seat(at(2), 'top')}
-      {seat(at(3), 'left')}
-      {seat(at(1), 'right')}
+      {big ? (
+        (['top', 'left', 'right'] as const).map((side) => (
+          <div key={side} className={`seats ${side}`}>
+            {others(side).map((i) => seat(i, side))}
+          </div>
+        ))
+      ) : (
+        <>
+          {seat(at(2), 'top')}
+          {seat(at(3), 'left')}
+          {seat(at(1), 'right')}
+        </>
+      )}
 
       <div className="felt">
         {showdown && <Showdown result={showdown} game={game} tiles={tiles} families={families} name={names[showdown.winner!]} from={showdown.from !== undefined ? names[showdown.from] : null} onDone={() => setShownDown(winKey)} />}
-        {river(at(2), 'top')}
-        {river(at(3), 'left')}
+        {big ? (
+          (['top', 'left', 'right'] as const).map((side) => (
+            <div key={side} className={`rivers ${side}`}>
+              {others(side).map((i) => river(i, side))}
+            </div>
+          ))
+        ) : (
+          <>
+            {river(at(2), 'top')}
+            {river(at(3), 'left')}
+          </>
+        )}
         <div className="console">
-          {pending !== null && <i className={`turn ${POSITIONS[(pending - ME + 4) % 4]}`} />}
+          {pending !== null && <i className={`turn ${posOf(pending)}`} />}
           <div className="dial">
             <b>{game.wall.length}</b>
             <small>残り</small>
@@ -589,12 +625,12 @@ export function Game({ deck, game, apply: applyAction, me: ME, showGroups, drive
           </div>
           <span className="notice">{notice}</span>
         </div>
-        {river(at(1), 'right')}
+        {!big && river(at(1), 'right')}
         {river(ME, 'bottom')}
       </div>
 
       <div className={`mine ${pending === ME ? 'active' : ''}`}>
-        <div className="seat me" style={{ '--pc': SEAT_COLORS[ME] } as CSSProperties}>
+        <div data-p={ME} className="seat me" style={{ '--pc': SEAT_COLORS[ME] } as CSSProperties}>
           <div className="portrait">
             <Avatar src={avatars?.[ME]} name={names[ME]} />
             {bubble(ME)}

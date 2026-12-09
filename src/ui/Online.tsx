@@ -13,6 +13,7 @@ import { loadProfile, type Profile } from '../profile';
 import { Backdrop } from './Backdrop';
 import { Game } from './Game';
 import { configSummary, Lobby } from './Lobby';
+import { SEAT_COLORS, sidesFor } from './seating';
 import './online.css';
 
 /** 前に入った部屋（落ちたとき・閉じたときに戻れるように） */
@@ -35,8 +36,6 @@ function newGame(config: RoomConfig, seats: Seat[]) {
   return pack(createGame(decks[config.deck], cfg, crypto.getRandomValues(new Int32Array(1))[0]));
 }
 
-/** 座席の色（Game.tsx の SEAT_COLORS と同じ並び） */
-const SEAT_COLORS = ['var(--orange)', 'var(--teal)', 'var(--purple)', 'var(--coral)'];
 
 export function Online({
   config,
@@ -523,7 +522,8 @@ export function RoomChat({ live, messages, me, seats, canSend = true }: { live: 
       {[...shown.values()].map((m) => {
         const seat = seats.findIndex((s) => s.uid === m.uid);
         if (seat < 0) return null;
-        const pos = (seat - me + n) % n;
+        // 吹き出しは、その人の座る辺に出す（下 0・右 1・上 2・左 3）
+        const pos = ['bottom', 'right', 'top', 'left'].indexOf(sidesFor(n)[(seat - me + n) % n]);
         return (
           <div key={`${m.uid}:${m.at}`} className={`chatBubble p${pos}`} style={{ '--pc': SEAT_COLORS[seat] } as CSSProperties} role="status">
             {m.body.kind === 'phrase' ? <span className="phrase">{PHRASES[m.body.id]}</span> : <StampFace id={m.body.id} />}

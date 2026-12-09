@@ -11,6 +11,24 @@ export const COOP_TARGET_PER_ROUND = 8000;
 export const COOP_LIVES = 5;
 const MEMBERS_PER_FAMILY = 4;
 const COPIES = 2;
+/** 対局の人数の上限（大卓） */
+export const MAX_PLAYERS = 8;
+/** 大卓の同じ牌の枚数（4 人卓は 2 枚） */
+const BIG_COPIES = 3;
+/**
+ * 5 人以上の大卓の牌。同じ牌を 3 枚に増やし、組の数は人数に比例させる（牌の総数は 4 人卓の 人数/4 倍）。
+ * 同じ牌が多いぶん面子がそろいやすく、手番を待つ時間が長い大卓でも 1 局が早く決まる。
+ * 組の少ないデッキでは組を増やしきれないので、足りない分だけ同じ牌をさらに増やす。
+ */
+export function tableSpec(deck: Deck, melds: number, players: number): { families: number; copies: number } {
+  const base = familyCount(melds);
+  if (players <= 4) return { families: base, copies: COPIES };
+  const need = (base * MEMBERS_PER_FAMILY * COPIES * players) / 4;
+  // 関連する組は同じ局に入れないので、使える組の 7 割までにとどめる
+  const room = Math.floor(usableFamilies(deck).length * 0.7);
+  const families = Math.max(Math.ceil(base / 2), Math.min(Math.ceil(need / (MEMBERS_PER_FAMILY * BIG_COPIES)), room));
+  return { families, copies: Math.max(BIG_COPIES, Math.ceil(need / (families * MEMBERS_PER_FAMILY))) };
+}
 
 /** 局に使う組の数。面子が多いほど牌の種類を増やす。 */
 export function familyCount(melds: number): number {
@@ -46,17 +64,19 @@ function pickFamilies(s: { rng: number }, deck: Deck, n: number, weights?: Weigh
   return chosen;
 }
 
-function buildRound(s: { rng: number }, deck: Deck, melds: number, weights?: Weights): RoundCtx {
-  const fams = pickFamilies(s, deck, familyCount(melds), weights);
+function buildRound(s: { rng: number }, deck: Deck, melds: number, players: number, weights?: Weights): RoundCtx {
+  const { families, copies } = tableSpec(deck, melds, players);
+  const fams = pickFamilies(s, deck, families, weights);
   const tiles: Tile[] = [];
   fams.forEach((f, fam) => {
     const members = shuffle(s, f.members.slice()).slice(0, MEMBERS_PER_FAMILY);
-    for (const def of members) for (let c = 0; c < COPIES; c++) tiles.push({ id: tiles.length, fam, def });
+    for (const def of members) for (let c = 0; c < copies; c++) tiles.push({ id: tiles.length, fam, def });
   });
   return { tiles, families: fams.map((f) => ({ id: f.id, label: f.label })) };
 }
 
 export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: Weights): GameState {
+  if (cfg.players.length < 2 || cfg.players.length > MAX_PLAYERS) throw new Error(`人数は 2〜${MAX_PLAYERS} 人`);
   const s: GameState = {
     cfg,
     rng: seed | 0,
@@ -97,7 +117,7 @@ export function createGame(deck: Deck, cfg: GameConfig, seed: number, weights?: 
 }
 
 function startRound(s: GameState, deck: Deck, weights?: Weights): void {
-  s.ctx = buildRound(s, deck, s.cfg.melds, weights);
+  s.ctx = buildRound(s, deck, s.cfg.melds, s.players.length, weights);
   s.wall = shuffle(
     s,
     s.ctx.tiles.map((t) => t.id),

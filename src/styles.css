@@ -611,3 +611,50 @@ html.colorSafe .tile.small.mini .emblem { height: 9px; }
 .coopBox b { font-size: 26px; }
 .coopBox.cleared { background: var(--teal); color: #fff; }
 .scores.hidden { display: none; }
+
+/* ── 大卓（5〜8 人）: 1 つの辺に 2〜3 人が並ぶ ─────────── */
+.seats { display: flex; gap: 6px; min-width: 0; min-height: 0; justify-content: space-evenly; align-items: center; }
+.seats.top { grid-area: top; flex-direction: row-reverse; }
+.seats.left { grid-area: left; flex-direction: column; }
+.seats.right { grid-area: right; flex-direction: column-reverse; }
+.seats .seat { grid-area: auto; min-width: 0; gap: 4px; }
+.seats .seat.top { gap: 8px; }
+.seats .avatar { --av: 42px; }
+.seats .plate b { max-width: 104px; }
+.seat .cnt { font-size: 11px; font-weight: 800; color: #fff; background: var(--ink); border-radius: 999px; padding: 0 9px; white-space: nowrap; }
+.seats .melds .tile.small { width: 30px; }
+.seats .seat .melds { gap: 3px 5px; }
+.rivers { display: flex; gap: 6px; min-width: 0; min-height: 0; justify-content: space-evenly; }
+.rivers.top { grid-area: rt; flex-direction: row-reverse; }
+.rivers.left { grid-area: rl; flex-direction: column; align-items: flex-start; }
+.rivers.right { grid-area: rr; flex-direction: column-reverse; align-items: flex-end; }
+.rivers .river { grid-area: auto; flex: 0 1 auto; flex-direction: row; align-items: center; min-height: 30px; padding: 2px 6px; border-radius: 10px; border-bottom: 4px solid var(--pc); background: #00000014; }
+.rivers.left .river { justify-content: flex-start; }
+.rivers.right .river { justify-content: flex-end; flex-direction: row-reverse; }
+.rivers .river .fulls { grid-template-columns: repeat(2, minmax(0, 84px)); padding-bottom: 4px; }
+.rivers .river .minis { max-width: 96px; flex: 0 1 auto; }
+.table.big .river.bottom .fulls { grid-template-columns: repeat(6, minmax(0, 84px)); }
+@media (max-height: 500px) {
+  .seats { gap: 2px; }
+  .seats .avatar { --av: 26px; }
+  .seats .seat { gap: 2px; }
+  .seats .plate b { max-width: 78px; font-size: 10px; }
+  .seat .cnt { font-size: 9px; padding: 0 6px; }
+  .seats .melds .tile.small { width: 20px; }
+  .rivers { gap: 3px; }
+  .rivers .river { min-height: 22px; padding: 1px 4px; border-bottom-width: 3px; }
+  .rivers .river .fulls { grid-template-columns: repeat(2, minmax(0, 58px)); }
+  .rivers .river .minis { max-width: 60px; }
+  .table.big .river.bottom .fulls { grid-template-columns: repeat(4, minmax(0, 70px)); }
+}
+
+/* 大卓: 他家の副露は 1 面子を 1 枚に畳む（押すと牌が見える） */
+.seats .meld { position: relative; padding-bottom: 4px; }
+.seats .meld .tile:not(:first-child) { display: none; }
+.seats .meld::after { content: '×3'; align-self: center; margin-left: 2px; font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 1px 0 var(--ink); }
+.seats.top .seat { flex: 0 1 auto; }
+.seats.top .seat .melds { flex-wrap: nowrap; }
+.rivers .minis .more { align-self: center; font-size: 10px; font-weight: 800; color: #fff; opacity: 0.85; }
+/* 大卓: 左右の列の上端は、角のボタン（やめる・教科書・設定）を避ける */
+.seats.left, .seats.right { padding-top: 34px; }
+@media (max-height: 500px) { .seats.left, .seats.right { padding-top: 30px; justify-content: space-around; } }

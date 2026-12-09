@@ -10,7 +10,7 @@ import { syncSave } from './online/cloud';
 import { addWeekly, flushWeekly } from './online/weekly';
 import { clearDojo, DOJO_URL, dojoWeights, syncDojo, useDojo } from './dojo';
 import { countGame, gamesToday, playBlock } from './sleep';
-import { cpuStyleOf } from './online/rooms';
+import { CPU_NAMES, cpuStyleOf } from './online/rooms';
 import { usePrefs } from './settings';
 import { Drill, dueCount, exportStudy, importStudy, progress, todayMisses } from './study';
 import { PrefsPanel } from './ui/PrefsPanel';
@@ -32,9 +32,11 @@ interface Settings {
   cpuStyle: 'mix' | 'gachi' | 'roman' | 'zako';
   shibari: boolean;
   mode: 'versus' | 'coop';
+  /** 卓の人数（4〜8）。5 人以上は大卓 */
+  seats: number;
 }
 
-const DEFAULTS: Settings = { deck: 'english', melds: 3, rounds: 4, skill: 0.8, showGroups: true, cpuStyle: 'mix', shibari: true, mode: 'versus' };
+const DEFAULTS: Settings = { deck: 'english', melds: 3, rounds: 4, skill: 0.8, showGroups: true, cpuStyle: 'mix', shibari: true, mode: 'versus', seats: 4 };
 const KEY = 'majicpie.settings.v1';
 
 const STYLE_NAME = { gachi: 'ガチ', roman: 'ロマン', zako: '雑魚' } as const;
@@ -228,7 +230,7 @@ function Screens() {
   const due = useMemo(() => dueCount(deck.id), [deck, playing, page]);
   const misses = useMemo(() => todayMisses(deck.id), [deck, playing, page]);
 
-  const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill, cpuStyle: settings.cpuStyle, shibari: settings.shibari, mode: settings.mode };
+  const roomConfig = { deck: settings.deck, melds: settings.melds, rounds: settings.rounds, skill: settings.skill, cpuStyle: settings.cpuStyle, shibari: settings.shibari, mode: settings.mode, seats: settings.seats };
   if (page === 'book') return <Textbook deckKey={settings.deck} melds={settings.melds} yaku={YAKU} onExit={home} />;
   if (page === 'drill') return <Drill deckKey={settings.deck} onExit={home} />;
   if (page === 'missDrill') return <Drill deckKey={settings.deck} faces={misses} title="今日まちがえた牌の特訓" onExit={home} />;
@@ -245,7 +247,7 @@ function Screens() {
       mode: settings.mode,
       players: [
         { name: profile.name.trim() || 'あなた', isCpu: false, skill: 1, weak: [...weakFaces(deck.id)].slice(0, 60) },
-        ...['CPU 南', 'CPU 西', 'CPU 北'].map((name, k) => ({ name: `${name}（${STYLE_NAME[cpuStyleOf(settings.cpuStyle, k)]}）`, isCpu: true, skill: settings.mode === 'coop' ? Math.max(0.9, settings.skill) : settings.skill, style: cpuStyleOf(settings.cpuStyle, k) })),
+        ...CPU_NAMES.slice(1, Math.min(8, Math.max(4, settings.seats))).map((name, k) => ({ name: `${name}（${STYLE_NAME[cpuStyleOf(settings.cpuStyle, k)]}）`, isCpu: true, skill: settings.mode === 'coop' ? Math.max(0.9, settings.skill) : settings.skill, style: cpuStyleOf(settings.cpuStyle, k) })),
       ],
     };
     return <LocalGame key={playing} deck={deck} cfg={cfg} avatar={profile.avatar} art={profile.art ?? null} showGroups={settings.showGroups} onExit={() => setPlaying(0)} onRestart={() => tryPlay(() => setPlaying(playing + 1))} />;
@@ -388,6 +390,19 @@ function Screens() {
           }
           onChange={(v) => set({ mode: v })}
         />
+        <h2>卓の人数</h2>
+        <Choice
+          value={settings.seats}
+          options={[
+            [4, '4 人'],
+            [5, '5 人'],
+            [6, '6 人'],
+            [7, '7 人'],
+            [8, '8 人'],
+          ]}
+          onChange={(v) => set({ seats: v })}
+        />
+        {settings.seats > 4 && <p className="dim">大卓: 同じ牌が 3 枚ずつに増えて面子がそろいやすく、1 局が早く決まる。ツモの和了は他の全員が等分で払う。</p>}
         <h2>手牌</h2>
         <Choice
           value={settings.melds}

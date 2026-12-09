@@ -60,7 +60,7 @@ const D = {
   tenhou: d('天和', 48000, 3, '親が最初のツモで和了る'),
   chiihou: d('地和', 48000, 3, '子が最初のツモで和了る'),
   renhou: d('人和', 48000, 3, '最初のツモより前にロンする'),
-  dokusen: d('独占', 48000, 3, '1 つの組の 8 枚を全部使って和了る'),
+  dokusen: d('独占', 48000, 3, '1 つの組の牌を全部（8 枚）使って和了る。同じ牌が 3 枚以上ある大卓では、その枚数ぶん全部'),
   kanzen: d('完全暗記', 64000, 3, '面子 3 つ以上で、一色・リーチ・全問正解を重ねる'),
   monshou: d('紋章', 48000, 3, '2 つ以上の組で、一色と同紋を重ねる'),
   nizoku: d('二族', 48000, 3, '面子 3 つ以上で、全部の牌が 2 つの組だけ'),
@@ -219,7 +219,7 @@ function judge(s: GameState, winner: number, type: 'tsumo' | 'ron', winTile: num
   if (firstDraw && s.dealer === winner) add(D.tenhou);
   if (firstDraw && s.dealer !== winner) add(D.chiihou);
   if (type === 'ron' && p.turns === 0 && closed) add(D.renhou);
-  if ([...famCount.values()].some((c) => c >= 8)) add(D.dokusen);
+  if ([...famCount.values()].some((c, f) => c >= Math.max(8, s.ctx.tiles.reduce((k, t) => k + (t.fam === f ? 1 : 0), 0)))) add(D.dokusen);
   if (s.cfg.melds >= 3 && inks.size === 1 && riichi && p.misses === 0) add(D.kanzen);
   else if (inks.size === 1 && shapes.size === 1 && famCount.size >= 2) add(D.monshou);
   if (s.cfg.melds >= 3 && famCount.size <= 2) add(D.nizoku);

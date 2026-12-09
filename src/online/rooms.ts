@@ -25,9 +25,15 @@ export interface RoomConfig {
   order?: string[];
   /** 席に着かず観戦に回る人（uid） */
   bench?: string[];
+  /** 卓の人数（4〜8）。無指定は 4。5 人以上は大卓 */
+  seats?: number;
 }
 
-export const CPU_NAMES = ['CPU 東', 'CPU 南', 'CPU 西', 'CPU 北'];
+export const CPU_NAMES = ['CPU 東', 'CPU 南', 'CPU 西', 'CPU 北', 'CPU 中', 'CPU 發', 'CPU 白', 'CPU 春'];
+/** 卓の人数（設定が壊れていても 4〜8 に収める） */
+export function tableSize(config: RoomConfig): number {
+  return Math.min(8, Math.max(4, Math.round(config.seats ?? 4)));
+}
 
 /** ロビーに並べる順（ホストの並べ替え → 入室順） */
 export function orderMembers(config: RoomConfig, members: Member[]): Member[] {
@@ -38,14 +44,14 @@ export function orderMembers(config: RoomConfig, members: Member[]): Member[] {
   return [...members].sort((a, b) => rank(a) - rank(b));
 }
 
-/** 対局の席を決める。観戦に回した人は除き、4 人に足りない席は CPU。rand は 0 以上 1 未満（席を混ぜるときだけ使う）。 */
+/** 対局の席を決める。観戦に回した人は除き、卓の人数に足りない席は CPU。rand は 0 以上 1 未満（席を混ぜるときだけ使う）。 */
 export function seatsFor(config: RoomConfig, members: Member[], rand: () => number = Math.random): Seat[] {
   const bench = config.bench ?? [];
   const humans: Seat[] = orderMembers(config, members)
     .filter((m) => !bench.includes(m.user_id))
-    .slice(0, 4)
+    .slice(0, tableSize(config))
     .map((m) => ({ uid: m.user_id, name: m.name }));
-  const seats: Seat[] = [...humans, ...CPU_NAMES.slice(humans.length).map((name) => ({ uid: null, name }))];
+  const seats: Seat[] = [...humans, ...CPU_NAMES.slice(humans.length, tableSize(config)).map((name) => ({ uid: null, name }))];
   if (config.seating === 'random') {
     for (let i = seats.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));

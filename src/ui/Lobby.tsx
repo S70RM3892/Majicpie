@@ -3,13 +3,12 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { decks, type DeckKey } from '../data/decks';
 import { PHRASES, STAMPS, type ChatBody, type ChatMessage, type Live, type Presence } from '../online/chat';
-import { cpuStyleOf, orderMembers, seatsFor, type Member, type Room, type RoomConfig } from '../online/rooms';
+import { cpuStyleOf, orderMembers, seatsFor, tableSize, type Member, type Room, type RoomConfig } from '../online/rooms';
 import type { Profile } from '../profile';
 import { Avatar } from './Avatar';
 import { Backdrop } from './Backdrop';
+import { SEAT_COLORS, WINDS } from './seating';
 
-const SEAT_COLORS = ['var(--orange)', 'var(--teal)', 'var(--purple)', 'var(--coral)'];
-const WINDS = ['東', '南', '西', '北'];
 const STYLE_NAME = { gachi: 'ガチ', roman: 'ロマン', zako: '雑魚' } as const;
 
 const DECKS: [DeckKey, string][] = [
@@ -38,6 +37,7 @@ function row<T>(r: Row<T>): Row<unknown> {
 const ROWS: Row<unknown>[] = [
   row<DeckKey>({ title: 'デッキ', options: DECKS.filter(([k]) => decks[k]).map(([k, fallback]) => [k, decks[k]?.name ?? fallback]), get: (c) => c.deck, set: (v) => ({ deck: v }) }),
   row<'versus' | 'coop'>({ title: '遊び方', options: [['versus', '対戦'], ['coop', '協力']], get: (c) => c.mode ?? 'versus', set: (v) => ({ mode: v }) }),
+  row<number>({ title: '卓の人数', options: [[4, '4 人'], [5, '5 人'], [6, '6 人'], [7, '7 人'], [8, '8 人']], get: (c) => tableSize(c), set: (v) => ({ seats: v }) }),
   row<number>({ title: '手牌', options: [[2, 'ミニ（2 面子）'], [3, '標準（3 面子）'], [4, '本格（4 面子）']], get: (c) => c.melds, set: (v) => ({ melds: v }) }),
   row<number>({ title: '局数', options: [[1, '1 局'], [2, '2 局'], [4, '4 局'], [8, '8 局']], get: (c) => c.rounds, set: (v) => ({ rounds: v }) }),
   row<number>({ title: '考える時間', options: [[20, '20 秒'], [40, '40 秒'], [60, '60 秒'], [120, '2 分']], get: (c) => c.thinkSec ?? 40, set: (v) => ({ thinkSec: v }) }),
@@ -110,8 +110,9 @@ export function Lobby({
   const bench = cfg.bench ?? [];
   const ordered = orderMembers(cfg, members);
   const players = ordered.filter((m) => !bench.includes(m.user_id));
-  const seated = players.slice(0, 4);
-  const waiting = [...players.slice(4), ...ordered.filter((m) => bench.includes(m.user_id))];
+  const size = tableSize(cfg);
+  const seated = players.slice(0, size);
+  const waiting = [...players.slice(size), ...ordered.filter((m) => bench.includes(m.user_id))];
   const preview = seatsFor({ ...cfg, seating: 'join' }, members);
   const isReady = (id: string) => id === room.host || presence.some((p) => p.uid === id && p.ready);
   const online = (id: string) => presence.some((p) => p.uid === id);
@@ -160,7 +161,7 @@ export function Lobby({
 
       <section>
         <h2>
-          席<small>（4 人に足りない席は CPU）</small>
+          席<small>（{size} 人に足りない席は CPU{size > 4 && '。5 人以上は大卓: 同じ牌が 3 枚に増えて、面子がそろいやすい'}）</small>
         </h2>
         <ul className="lobbySeats">
           {preview.map((s, i) => {
